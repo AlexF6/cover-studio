@@ -1,5 +1,6 @@
 pub mod analyzer;
 pub mod dsp;
+pub mod engine;
 pub mod guitar_tab;
 pub mod linux_dev;
 pub mod loopback;

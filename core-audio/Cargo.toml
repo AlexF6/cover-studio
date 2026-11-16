@@ -7,3 +7,14 @@ description = "Core audio driver probe (ASIO4ALL/4SIO), loopback latency calibra
 [lib]
 name = "core_audio"
 path = "src/lib.rs"
+
+[features]
+default = []
+# Motor de grabación nativo con cpal (WASAPI en Windows, ALSA en Linux)
+native-engine = ["dep:cpal", "dep:rtrb"]
+# ASIO nativo (requiere CPAL_ASIO_DIR apuntando al Steinberg ASIO SDK)
+asio = ["native-engine", "cpal/asio"]
+
+[dependencies]
+cpal = { version = "0.15", optional = true }
+rtrb = { version = "0.3", optional = true }
