@@ -791,11 +791,10 @@ fn open_streams(req: &OpenRequest, shared: &Arc<Shared>) -> Result<(Streams, Eng
         None => None,
     }
     .or_else(|| {
-        if !is_asio {
-            return None;
-        }
-        let name = input.as_ref()?.name().ok()?;
-        find_device(host.output_devices().ok()?, &name)
+        // Un driver ASIO es una instancia única: entrada y salida deben compartir el MISMO objeto
+        // de dispositivo (clonarlo comparte el driver). Dos objetos cargarían el driver dos veces y el
+        // segundo invalidaría al primero ("The requested device is no longer available").
+        if is_asio { input.clone() } else { None }
     })
     .or_else(|| host.default_output_device())
     .ok_or("No hay dispositivo de salida")?;
