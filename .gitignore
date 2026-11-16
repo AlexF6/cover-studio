@@ -1,0 +1,14 @@
+target/
+**/target/
+ui/node_modules/
+ui/dist/
+__pycache__/
+*.pyc
+.pytest_cache/
+ai-worker/models/
+ai-worker/bin/
+vendor/asio_sdk/
+*.coverproj
+ai-worker/.venv/
+*.part
+src-tauri/gen/
