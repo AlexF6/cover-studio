@@ -306,6 +306,11 @@ function InterfaceCard() {
         </div>
       )}
 
+      {s.engineKind === "native" && !s.nativeHosts.some((h) => h.toLowerCase() === "asio") && (
+        <span className="muted">
+          Esta compilación usa WASAPI (latencia de decenas de ms). Para ASIO compila con <span className="mono">cargo tauri dev --features windows-asio</span>.
+        </span>
+      )}
       {s.engineKind === "native" && s.nativeHosts.length > 1 && (
         <label className="field">
           <span>Driver</span>
@@ -315,6 +320,7 @@ function InterfaceCard() {
             onChange={(e) => {
               state.nativeHost = e.target.value;
               state.inputDeviceId = "";
+              state.outputDeviceId = "";
               savePrefs();
               void engine.refreshInputDevices().then(() => engine.reopenInput());
             }}
@@ -350,6 +356,29 @@ function InterfaceCard() {
             ))}
         </select>
       </label>
+
+      {s.engineKind === "native" && s.nativeHost.toLowerCase() !== "asio" && (
+        <label className="field">
+          <span>Salida (auriculares o monitores)</span>
+          <select
+            value={s.outputDeviceId}
+            disabled={s.recording}
+            onChange={(e) => {
+              state.outputDeviceId = e.target.value;
+              savePrefs();
+              void engine.reopenInput();
+            }}
+          >
+            <option value="">Predeterminada del sistema</option>
+            {s.outputDevices.map((d) => (
+              <option key={d.deviceId} value={d.deviceId}>
+                {d.label}
+              </option>
+            ))}
+          </select>
+          <span className="muted">Debe trabajar a la misma frecuencia que la entrada. Evita altavoces Bluetooth: añaden mucha latencia.</span>
+        </label>
+      )}
 
       <div className="field">
         <span className="label">Entrada de la guitarra</span>

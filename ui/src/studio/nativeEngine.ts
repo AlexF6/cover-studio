@@ -184,11 +184,17 @@ function autoLatencyMs(): number {
 
 async function refreshInputDevices(): Promise<void> {
   try {
-    const list = await invoke<{ hosts: string[]; host: string; inputs: Array<{ name: string; channels: number }> }>("engine_list_devices", {
-      host: state.nativeHost || null,
-    });
+    const list = await invoke<{
+      hosts: string[];
+      host: string;
+      inputs: Array<{ name: string; channels: number; defaultSampleRate: number }>;
+      outputs: Array<{ name: string; channels: number; defaultSampleRate: number }>;
+    }>("engine_list_devices", { host: state.nativeHost || null });
     state.nativeHosts = list.hosts;
-    state.inputDevices = list.inputs.map((d) => ({ deviceId: d.name, label: `${d.name} · ${d.channels} ch` }));
+    const label = (d: { name: string; channels: number; defaultSampleRate: number }) =>
+      `${d.name} · ${d.channels} ch · ${Math.round(d.defaultSampleRate / 100) / 10} kHz`;
+    state.inputDevices = list.inputs.map((d) => ({ deviceId: d.name, label: label(d) }));
+    state.outputDevices = list.outputs.map((d) => ({ deviceId: d.name, label: label(d) }));
   } catch (err) {
     ui.toast(`No se pudieron listar los dispositivos: ${String(err)}`, "error");
   }
@@ -201,7 +207,7 @@ async function openInput(): Promise<boolean> {
   ui.render();
   try {
     info = await invoke<EngineInfo>("engine_open", {
-      req: { host: state.nativeHost || null, input: state.inputDeviceId || null, output: null },
+      req: { host: state.nativeHost || null, input: state.inputDeviceId || null, output: state.outputDeviceId || null },
     });
     state.inputOpen = info.inputChannels > 0;
     state.inputChannels = Math.max(1, Math.min(2, info.inputChannels));

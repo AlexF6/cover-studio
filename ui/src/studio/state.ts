@@ -166,6 +166,9 @@ export const state = {
   nativeHost: "",
   nativeHosts: [] as string[],
   inputDevices: [] as InputDeviceView[],
+  /** Salidas del motor nativo (con ASIO la salida es el mismo driver que la entrada). */
+  outputDevices: [] as InputDeviceView[],
+  outputDeviceId: "",
   inputDeviceId: "",
   inputOpen: false,
   inputOpening: false,
@@ -296,6 +299,7 @@ const PERSISTED = [
   "countInBars",
   "prerollSec",
   "inputDeviceId",
+  "outputDeviceId",
   "inputGainDb",
   "monitorVolume",
   "latencyManualMs",
