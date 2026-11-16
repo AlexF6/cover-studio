@@ -315,7 +315,9 @@ export function DriverPill() {
   const engineLabel = s.engineKind === "native" ? "Nativo" : "Navegador";
   const sev = s.inputOpen ? "" : "warn";
   const text = s.inputOpen
-    ? `${engineLabel} · ${s.inputChannels === 2 ? "2 entradas" : "1 entrada"} · ${Math.round(s.inputSampleRate / 100) / 10} kHz`
+    ? s.engineKind === "native" && s.engineHostName
+      ? `${s.engineHostName} · ${s.engineInputName || "sin entrada"} · ${Math.round(s.inputSampleRate / 100) / 10} kHz`
+      : `${engineLabel} · ${s.inputChannels === 2 ? "2 entradas" : "1 entrada"} · ${Math.round(s.inputSampleRate / 100) / 10} kHz`
     : badge
       ? `${engineLabel} · ${badge.title}`
       : `${engineLabel} · entrada cerrada`;

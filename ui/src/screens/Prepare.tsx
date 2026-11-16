@@ -325,7 +325,7 @@ function InterfaceCard() {
               void engine.refreshInputDevices().then(() => engine.reopenInput());
             }}
           >
-            <option value="">Predeterminado (WASAPI)</option>
+            <option value="">Automático (ASIO si está disponible)</option>
             {s.nativeHosts.map((h) => (
               <option key={h} value={h}>
                 {h}
@@ -357,7 +357,7 @@ function InterfaceCard() {
         </select>
       </label>
 
-      {s.engineKind === "native" && s.nativeHost.toLowerCase() !== "asio" && (
+      {s.engineKind === "native" && (s.nativeHost || s.nativeHosts.find((h) => h.toLowerCase() === "asio") || "").toLowerCase() !== "asio" && (
         <label className="field">
           <span>Salida (auriculares o monitores)</span>
           <select

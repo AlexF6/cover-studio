@@ -182,15 +182,29 @@ function autoLatencyMs(): number {
   return Math.round(((status.outputBlock * 2 + status.inputBlock) / status.sampleRate) * 10000) / 10;
 }
 
+type DeviceList = {
+  hosts: string[];
+  host: string;
+  inputs: Array<{ name: string; channels: number; defaultSampleRate: number }>;
+  outputs: Array<{ name: string; channels: number; defaultSampleRate: number }>;
+};
+
+const isAsio = (name: string) => name.toLowerCase() === "asio";
+
+/** Backend a usar: el elegido; en automático, ASIO si esta compilación lo incluye (si no, el del sistema). */
+function effectiveHost(): string | null {
+  if (state.nativeHost) return state.nativeHost;
+  return state.nativeHosts.find(isAsio) ?? null;
+}
+
 async function refreshInputDevices(): Promise<void> {
   try {
-    const list = await invoke<{
-      hosts: string[];
-      host: string;
-      inputs: Array<{ name: string; channels: number; defaultSampleRate: number }>;
-      outputs: Array<{ name: string; channels: number; defaultSampleRate: number }>;
-    }>("engine_list_devices", { host: state.nativeHost || null });
+    let list = await invoke<DeviceList>("engine_list_devices", { host: effectiveHost() });
     state.nativeHosts = list.hosts;
+    const wanted = effectiveHost();
+    if (wanted && list.host.toLowerCase() !== wanted.toLowerCase()) {
+      list = await invoke<DeviceList>("engine_list_devices", { host: wanted });
+    }
     const label = (d: { name: string; channels: number; defaultSampleRate: number }) =>
       `${d.name} · ${d.channels} ch · ${Math.round(d.defaultSampleRate / 100) / 10} kHz`;
     state.inputDevices = list.inputs.map((d) => ({ deviceId: d.name, label: label(d) }));
@@ -207,8 +221,11 @@ async function openInput(): Promise<boolean> {
   ui.render();
   try {
     info = await invoke<EngineInfo>("engine_open", {
-      req: { host: state.nativeHost || null, input: state.inputDeviceId || null, output: state.outputDeviceId || null },
+      req: { host: effectiveHost(), input: state.inputDeviceId || null, output: state.outputDeviceId || null },
     });
+    state.engineHostName = info.host;
+    state.engineInputName = info.input ?? "";
+    state.engineOutputName = info.output;
     state.inputOpen = info.inputChannels > 0;
     state.inputChannels = Math.max(1, Math.min(2, info.inputChannels));
     state.inputSampleRate = info.sampleRate;

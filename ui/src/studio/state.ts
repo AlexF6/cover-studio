@@ -165,6 +165,10 @@ export const state = {
   /** Backend del motor nativo ("" = el del sistema; "ASIO" si se compiló con soporte). */
   nativeHost: "",
   nativeHosts: [] as string[],
+  /** Lo que el motor nativo abrió de verdad (para mostrarlo en pantalla). */
+  engineHostName: "",
+  engineInputName: "",
+  engineOutputName: "",
   inputDevices: [] as InputDeviceView[],
   /** Salidas del motor nativo (con ASIO la salida es el mismo driver que la entrada). */
   outputDevices: [] as InputDeviceView[],
