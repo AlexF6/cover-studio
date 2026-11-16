@@ -814,11 +814,21 @@ fn open_streams(req: &OpenRequest, shared: &Arc<Shared>) -> Result<(Streams, Eng
         Some(r) => r,
         None => {
             use_input = false;
+            let host_name = host.id().name().to_string();
+            let hint = if is_asio {
+                "Pon ambas a la misma en el panel de ASIO4ALL y desactiva los dispositivos que no uses."
+            } else {
+                "Elige una salida que trabaje a la misma frecuencia (o iguala ambas en Sonido de Windows). \
+                 Con ASIO la entrada y la salida comparten reloj."
+            };
             warning = Some(format!(
-                "La entrada ({}) y la salida ({}) no comparten frecuencia. Pon ambas a la misma en el panel del driver \
-                 (ASIO4ALL) o en Sonido de Windows.",
+                "[{}] La entrada «{}» ({}) y la salida «{}» ({}) no comparten frecuencia. {}",
+                host_name,
+                input.as_ref().and_then(|d| d.name().ok()).unwrap_or_default(),
                 describe(in_spans.as_deref().unwrap_or(&[])),
-                describe(&out_spans)
+                output.name().unwrap_or_default(),
+                describe(&out_spans),
+                hint
             ));
             out_default.sample_rate().0
         }
