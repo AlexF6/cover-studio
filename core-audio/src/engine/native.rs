@@ -380,6 +380,9 @@ struct CalibState {
 struct Host {
     shared: Arc<Shared>,
     streams: Option<Streams>,
+    /// Última lista de dispositivos. Enumerar drivers ASIO los carga y descarga el que esté sonando,
+    /// así que con los streams abiertos se devuelve esta copia en vez de volver a enumerar.
+    device_cache: Option<DeviceList>,
     song: Option<Arc<Vec<f32>>>,
     last_sync: Option<SyncParams>,
     mixer_takes: Vec<TakeGain>,
@@ -398,6 +401,7 @@ impl Host {
         Self {
             shared,
             streams: None,
+            device_cache: None,
             song: None,
             last_sync: None,
             mixer_takes: Vec::new(),
@@ -438,7 +442,22 @@ impl Host {
     fn handle(&mut self, msg: HostMsg) {
         match msg {
             HostMsg::ListDevices(host, reply) => {
-                let _ = reply.send(list_devices(host.as_deref()));
+                if self.streams.is_some() {
+                    // No tocar los drivers mientras suenan (ASIO descargaría el driver activo)
+                    let list = self.device_cache.clone().unwrap_or_else(|| DeviceList {
+                        hosts: cpal::available_hosts().iter().map(|h| h.name().to_string()).collect(),
+                        host: host.unwrap_or_default(),
+                        inputs: Vec::new(),
+                        outputs: Vec::new(),
+                    });
+                    let _ = reply.send(Ok(list));
+                    return;
+                }
+                let res = list_devices(host.as_deref());
+                if let Ok(list) = &res {
+                    self.device_cache = Some(list.clone());
+                }
+                let _ = reply.send(res);
             }
             HostMsg::Open(req, reply) => {
                 self.streams = None;
