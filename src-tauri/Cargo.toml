@@ -1,0 +1,20 @@
+[package]
+name = "cover-studio"
+version = "0.1.0"
+edition = "2021"
+description = "Tauri v2 desktop backend for Cover Studio with ASIO4ALL (4SIO) detection and AI worker orchestration."
+
+[features]
+default = ["desktop-dev"]
+desktop-dev = []
+windows-asio = ["cpal/asio", "core-audio/asio"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+core-audio = { path = "../core-audio", features = ["native-engine"] }
+cpal = "0.15"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
