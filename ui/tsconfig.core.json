@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "skipLibCheck": true,
+    "outDir": "/tmp/covers-ui-core-dist",
+    "rootDir": "src"
+  },
+  "include": [
+    "src/types/audio.ts",
+    "src/lib/driverStatus.ts",
+    "src/lib/chordCapo.ts",
+    "src/lib/guitarTab.ts",
+    "src/lib/pitchDetect.ts",
+    "src/lib/beatGrid.ts",
+    "src/lib/wavEncode.ts",
+    "src/lib/takeAssembly.ts"
+  ]
+}
