@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "policy": {
+    "allow_pickle": false,
+    "allow_trust_remote_code": false,
+    "allowed_formats": [
+      "onnx",
+      "ggml",
+      "safetensors"
+    ],
+    "require_pinned_revision": true,
+    "require_sha256": true
+  },
+  "models": [
+    {
+      "id": "stems_htdemucs_6s",
+      "stage": "stem_separation",
+      "accelerator": "directml_onnx",
+      "format": "onnx",
+      "source": "huggingface",
+      "hf_repo": "StemSplitio/htdemucs-6s-onnx",
+      "revision": "49df9b6989cf2150840ea65b0bef77a2e471b678",
+      "filename": "htdemucs_6s.onnx",
+      "sha256": "48f8e84945579f8ab340e083339e9221e03785dbe733a52c388200b6d3ca779a",
+      "size_bytes": 258159781,
+      "license": "MIT",
+      "notes": "Exportación de terceros de htdemucs_6s (Défossez et al.). Stems: drums, bass, other, vocals, guitar, piano."
+    },
+    {
+      "id": "notes_basic_pitch",
+      "stage": "polyphonic_midi",
+      "accelerator": "directml_onnx",
+      "format": "onnx",
+      "source": "github",
+      "gh_repo": "spotify/basic-pitch",
+      "gh_path": "basic_pitch/saved_models/icassp_2022/nmp.onnx",
+      "revision": "dfb20ef559dff1792e11e022f3f0c7008c1dee6d",
+      "filename": "basic_pitch_nmp.onnx",
+      "sha256": "2c3c1d144bfa61ad236e92e169c13535c880469a12a047d4e73451f2c059a0ec",
+      "size_bytes": 230444,
+      "license": "Apache-2.0",
+      "notes": "Modelo oficial de Spotify; se aplica sobre la guitarra separada."
+    },
+    {
+      "id": "asr_whisper_large_v3_turbo",
+      "stage": "lyrics_transcription",
+      "accelerator": "vulkan_ggml",
+      "format": "ggml",
+      "hf_repo": "ggerganov/whisper.cpp",
+      "revision": "PENDING_VERIFICATION",
+      "filename": "ggml-large-v3-turbo-q5_0.bin",
+      "sha256": "PENDING_VERIFICATION",
+      "optional": true,
+      "notes": "Modo voz (fase posterior)."
+    },
+    {
+      "id": "aligner_wav2vec2_ctc",
+      "stage": "forced_alignment",
+      "accelerator": "directml_onnx",
+      "format": "onnx",
+      "hf_repo": "PENDING_VERIFICATION/wav2vec2-ctc-onnx",
+      "revision": "PENDING_VERIFICATION",
+      "filename": "wav2vec2_ctc.onnx",
+      "sha256": "PENDING_VERIFICATION",
+      "optional": true,
+      "notes": "Modo voz (fase posterior)."
+    },
+    {
+      "id": "pitch_rmvpe",
+      "stage": "vocal_f0",
+      "accelerator": "directml_onnx",
+      "format": "onnx",
+      "hf_repo": "PENDING_VERIFICATION/rmvpe-onnx",
+      "revision": "PENDING_VERIFICATION",
+      "filename": "rmvpe.onnx",
+      "sha256": "PENDING_VERIFICATION",
+      "optional": true,
+      "notes": "Modo voz (fase posterior)."
+    }
+  ]
+}
