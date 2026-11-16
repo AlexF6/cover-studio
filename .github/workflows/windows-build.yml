@@ -1,0 +1,31 @@
+name: Windows Build (ASIO4ALL + Tauri)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install UI dependencies
+        working-directory: ui
+        run: npm ci
+
+      - name: Build UI bundle
+        working-directory: ui
+        run: npm run build
+
+      - name: Run core-audio unit tests
+        run: cargo test -p core-audio
+
+      # Para compilar con soporte nativo ASIO4ALL en Windows, define CPAL_ASIO_DIR
+      # apuntando al Steinberg ASIO SDK descargado en un runner privado/local.
+      - name: Build Tauri app (WASAPI fallback sin SDK privativo)
+        working-directory: src-tauri
+        run: cargo build --release
