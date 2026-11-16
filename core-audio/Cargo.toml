@@ -1,0 +1,9 @@
+[package]
+name = "core-audio"
+version = "0.1.0"
+edition = "2021"
+description = "Core audio driver probe (ASIO4ALL/4SIO), loopback latency calibrator, lock-free ring buffer, and cover transport engine."
+
+[lib]
+name = "core_audio"
+path = "src/lib.rs"
