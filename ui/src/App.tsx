@@ -1,0 +1,108 @@
+import { useEffect } from "react";
+import { DiagnosticsModal, DriverPill, HelpModal, Icon, ToastView } from "./components/common.js";
+import { Play } from "./screens/Play.js";
+import { Prepare } from "./screens/Prepare.js";
+import { Studio } from "./screens/Studio.js";
+import { goToScreen, installShortcuts, loadAiStatus, loadProbe, stemsReady } from "./studio/actions.js";
+import { initBackend, isTauri } from "./studio/api.js";
+import { engine, selectEngine } from "./studio/engine.js";
+import { startFrameLoop, useStudio } from "./studio/hooks.js";
+import { bpm, state, update, type Screen } from "./studio/state.js";
+
+const SCREENS: Array<{ id: Screen; label: string; key: string }> = [
+  { id: "prepare", label: "Preparar", key: "1" },
+  { id: "play", label: "Tocar", key: "2" },
+  { id: "studio", label: "Estudio", key: "3" },
+];
+
+export function App() {
+  const s = useStudio();
+
+  useEffect(() => {
+    const uninstall = installShortcuts();
+    startFrameLoop();
+    void (async () => {
+      try {
+        await initBackend();
+      } catch (err) {
+        update((st) => (st.toast = { id: Date.now(), text: `No se pudo iniciar el backend de análisis: ${String(err)}`, kind: "error" }));
+      }
+      if (isTauri() && state.engineKind === "native") await selectEngine("native");
+      else state.engineKind = "web";
+      await engine.refreshInputDevices();
+      void loadProbe();
+      void loadAiStatus();
+      update(() => undefined);
+    })();
+    return uninstall;
+  }, []);
+
+  return (
+    <div className="app">
+      <header className="app-header">
+        <div className="brand">
+          <span className="brand-mark" />
+          Cover Studio
+        </div>
+        <nav className="modes" aria-label="Modo">
+          {SCREENS.map((sc) => (
+            <button
+              key={sc.id}
+              type="button"
+              className="mode-btn"
+              aria-current={s.screen === sc.id ? "page" : undefined}
+              onClick={() => goToScreen(sc.id)}
+            >
+              {sc.label}
+              <kbd>{sc.key}</kbd>
+            </button>
+          ))}
+        </nav>
+        <span className="spacer" />
+        {s.screen === "prepare" ? <PrepChips /> : <SongInfo />}
+        <DriverPill />
+        <button type="button" className="btn btn-icon btn-ghost" aria-label="Atajos y ayuda" onClick={() => update((st) => (st.modal = "help"))}>
+          <Icon name="help" />
+        </button>
+      </header>
+
+      {s.screen === "prepare" && <Prepare />}
+      {s.screen === "play" && <Play />}
+      {s.screen === "studio" && <Studio />}
+
+      <ToastView />
+      {s.modal === "help" && <HelpModal />}
+      {s.modal === "diag" && <DiagnosticsModal />}
+    </div>
+  );
+}
+
+function SongInfo() {
+  const s = useStudio();
+  if (!s.trackName) return <span className="muted">Sin canción · lienzo libre</span>;
+  const unexported = s.takes.filter((t) => !t.exported).length;
+  return (
+    <div className="header-song">
+      <strong>{s.trackName.replace(/\.[^.]+$/, "")}</strong>
+      <span className="muted">
+        {Math.round(bpm())} BPM · {s.takes.length} {s.takes.length === 1 ? "toma" : "tomas"}
+        {unexported ? ` · ${unexported} sin exportar` : ""}
+      </span>
+    </div>
+  );
+}
+
+function PrepChips() {
+  const s = useStudio();
+  const tuned = s.tunedStrings.filter(Boolean).length;
+  return (
+    <div className="row" aria-label="Progreso de preparación">
+      <span className={`chip ${s.songLoaded ? "ok" : ""}`}>
+        {s.songLoaded ? "✓ " : ""}Canción{s.deep.status === "running" ? ` · ${Math.round(s.deep.progress * 100)} %` : stemsReady() ? " + stems" : ""}
+      </span>
+      <span className={`chip ${s.inputOpen ? "ok" : ""}`}>{s.inputOpen ? "✓ " : ""}Interfaz</span>
+      <span className={`chip ${tuned === 6 ? "ok" : tuned > 0 ? "warn" : ""}`}>{tuned === 6 ? "✓ Afinada" : `Afinación ${tuned}/6`}</span>
+      <span className={`chip ${s.latencyCalibrated ? "ok" : ""}`}>{s.latencyCalibrated ? "✓ " : ""}Latencia</span>
+    </div>
+  );
+}
