@@ -20,6 +20,7 @@ use cpal::{FromSample, SampleFormat, SizedSample, StreamConfig};
 
 use super::assemble::{assemble_passes, trim_to_punch, CapturedBlock, TransportSegment};
 use super::calibration::measure_click_delays;
+use super::rates::{describe, pick_common_rate};
 use super::mixer::{MixParams, Mixer, MixerCommand, MixerEvent, TakeVoice};
 use super::pitch::detect_pitch_yin;
 use super::wavio::{compute_peaks, decode_with_ffmpeg, peak_abs, write_wav24};
@@ -776,14 +777,7 @@ fn find_device(devices: impl Iterator<Item = cpal::Device>, name: &str) -> Optio
 
 fn open_streams(req: &OpenRequest, shared: &Arc<Shared>) -> Result<(Streams, EngineInfo), String> {
     let host = pick_host(req.host.as_deref())?;
-    let output = match &req.output {
-        Some(n) => find_device(host.output_devices().map_err(|e| e.to_string())?, n),
-        None => None,
-    }
-    .or_else(|| host.default_output_device())
-    .ok_or("No hay dispositivo de salida")?;
-    let out_cfg = output.default_output_config().map_err(|e| format!("Salida: {}", e))?;
-    let sr = out_cfg.sample_rate().0;
+    let is_asio = host.id().name().eq_ignore_ascii_case("asio");
 
     let input = match &req.input {
         Some(n) => find_device(host.input_devices().map_err(|e| e.to_string())?, n),
@@ -791,22 +785,60 @@ fn open_streams(req: &OpenRequest, shared: &Arc<Shared>) -> Result<(Streams, Eng
     }
     .or_else(|| host.default_input_device());
 
-    // Entrada a la misma frecuencia que la salida (un solo reloj de muestras)
-    let mut warning = None;
-    let in_cfg = input.as_ref().and_then(|dev| {
-        let ranges: Vec<_> = dev.supported_input_configs().ok()?.collect();
-        let matching = ranges
-            .into_iter()
-            .filter(|r| r.min_sample_rate().0 <= sr && r.max_sample_rate().0 >= sr)
-            .max_by_key(|r| (r.channels().min(2), r.sample_format() == SampleFormat::F32));
-        match matching {
-            Some(r) => Some(r.with_sample_rate(cpal::SampleRate(sr))),
-            None => {
-                warning = Some(format!("La entrada no admite {} Hz: ajusta ambos dispositivos a la misma frecuencia.", sr));
-                None
-            }
+    // ASIO es un único driver para entrada y salida: la salida es el mismo dispositivo que la entrada
+    let output = match &req.output {
+        Some(n) => find_device(host.output_devices().map_err(|e| e.to_string())?, n),
+        None => None,
+    }
+    .or_else(|| {
+        if !is_asio {
+            return None;
         }
-    });
+        let name = input.as_ref()?.name().ok()?;
+        find_device(host.output_devices().ok()?, &name)
+    })
+    .or_else(|| host.default_output_device())
+    .ok_or("No hay dispositivo de salida")?;
+
+    let out_ranges: Vec<_> = output.supported_output_configs().map_err(|e| format!("Salida: {}", e))?.collect();
+    let out_spans: Vec<(u32, u32)> = out_ranges.iter().map(|r| (r.min_sample_rate().0, r.max_sample_rate().0)).collect();
+    let out_default = output.default_output_config().map_err(|e| format!("Salida: {}", e))?;
+    let in_ranges: Option<Vec<_>> = input.as_ref().and_then(|d| d.supported_input_configs().ok()).map(|it| it.collect());
+    let in_spans: Option<Vec<(u32, u32)>> =
+        in_ranges.as_ref().map(|v| v.iter().map(|r| (r.min_sample_rate().0, r.max_sample_rate().0)).collect());
+
+    // Un único reloj: ambos streams a una frecuencia que los dos admitan
+    let mut warning = None;
+    let mut use_input = input.is_some() && in_ranges.is_some();
+    let sr = match pick_common_rate(&out_spans, in_spans.as_deref().filter(|_| use_input), out_default.sample_rate().0) {
+        Some(r) => r,
+        None => {
+            use_input = false;
+            warning = Some(format!(
+                "La entrada ({}) y la salida ({}) no comparten frecuencia. Pon ambas a la misma en el panel del driver \
+                 (ASIO4ALL) o en Sonido de Windows.",
+                describe(in_spans.as_deref().unwrap_or(&[])),
+                describe(&out_spans)
+            ));
+            out_default.sample_rate().0
+        }
+    };
+    let out_cfg = out_ranges
+        .into_iter()
+        .filter(|r| r.min_sample_rate().0 <= sr && r.max_sample_rate().0 >= sr)
+        .max_by_key(|r| (r.channels().min(2), r.sample_format() == SampleFormat::F32))
+        .map(|r| r.with_sample_rate(cpal::SampleRate(sr)))
+        .unwrap_or(out_default);
+    let in_cfg = if use_input {
+        in_ranges.and_then(|v| {
+            v.into_iter()
+                .filter(|r| r.min_sample_rate().0 <= sr && r.max_sample_rate().0 >= sr)
+                .max_by_key(|r| (r.channels().min(2), r.sample_format() == SampleFormat::F32))
+                .map(|r| r.with_sample_rate(cpal::SampleRate(sr)))
+        })
+    } else {
+        None
+    };
 
     shared.sample_rate.store(sr, Ordering::Relaxed);
     let (cmd_tx, cmd_rx) = rtrb::RingBuffer::<MixerCommand>::new(256);

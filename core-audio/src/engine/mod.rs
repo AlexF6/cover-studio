@@ -8,6 +8,7 @@ pub mod assemble;
 pub mod calibration;
 pub mod mixer;
 pub mod pitch;
+pub mod rates;
 pub mod wavio;
 
 #[cfg(feature = "native-engine")]
