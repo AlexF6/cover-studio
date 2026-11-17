@@ -178,6 +178,7 @@ impl Shared {
     }
 
     fn set_error(&self, msg: String) {
+        eprintln!("[native-audio] error de stream: {}", msg);
         if let Ok(mut s) = self.snapshot.try_lock() {
             s.error = Some(msg);
         }
@@ -450,12 +451,15 @@ impl Host {
                         inputs: Vec::new(),
                         outputs: Vec::new(),
                     });
+                    eprintln!("[native-audio] list_devices (cache, streams abiertos) -> host={}", list.host);
                     let _ = reply.send(Ok(list));
                     return;
                 }
                 let res = list_devices(host.as_deref());
                 if let Ok(list) = &res {
                     self.device_cache = Some(list.clone());
+                } else if let Err(e) = &res {
+                    eprintln!("[native-audio] list_devices error: {}", e);
                 }
                 let _ = reply.send(res);
             }
@@ -474,10 +478,13 @@ impl Host {
                     if let Some(sync) = self.last_sync.take() {
                         self.apply_sync(sync);
                     }
+                } else if let Err(e) = &res {
+                    eprintln!("[native-audio] open fallo: {}", e);
                 }
                 let _ = reply.send(res);
             }
             HostMsg::Close(reply) => {
+                eprintln!("[native-audio] close");
                 self.streams = None;
                 self.recording = None;
                 self.shared.open.store(false, Ordering::Relaxed);
@@ -780,14 +787,19 @@ fn list_devices(host_name: Option<&str>) -> Result<DeviceList, String> {
         let cfg = if input { d.default_input_config().ok()? } else { d.default_output_config().ok()? };
         Some(DeviceDesc { name, channels: cfg.channels(), default_sample_rate: cfg.sample_rate().0 })
     };
-    let inputs = host.input_devices().map_err(|e| e.to_string())?.filter_map(|d| describe(&d, true)).collect();
-    let outputs = host.output_devices().map_err(|e| e.to_string())?.filter_map(|d| describe(&d, false)).collect();
-    Ok(DeviceList {
-        hosts: cpal::available_hosts().iter().map(|h| h.name().to_string()).collect(),
-        host: host.id().name().to_string(),
-        inputs,
-        outputs,
-    })
+    let inputs: Vec<_> = host.input_devices().map_err(|e| e.to_string())?.filter_map(|d| describe(&d, true)).collect();
+    let outputs: Vec<_> = host.output_devices().map_err(|e| e.to_string())?.filter_map(|d| describe(&d, false)).collect();
+    let hosts: Vec<_> = cpal::available_hosts().iter().map(|h| h.name().to_string()).collect();
+    let host_label = host.id().name().to_string();
+    eprintln!(
+        "[native-audio] list_devices(req={:?}) -> host={} disponibles={:?} inputs={:?} outputs={:?}",
+        host_name,
+        host_label,
+        hosts,
+        inputs.iter().map(|d| (&d.name, d.channels, d.default_sample_rate)).collect::<Vec<_>>(),
+        outputs.iter().map(|d| (&d.name, d.channels, d.default_sample_rate)).collect::<Vec<_>>(),
+    );
+    Ok(DeviceList { hosts, host: host_label, inputs, outputs })
 }
 
 fn find_device(devices: impl Iterator<Item = cpal::Device>, name: &str) -> Option<cpal::Device> {
@@ -795,8 +807,10 @@ fn find_device(devices: impl Iterator<Item = cpal::Device>, name: &str) -> Optio
 }
 
 fn open_streams(req: &OpenRequest, shared: &Arc<Shared>) -> Result<(Streams, EngineInfo), String> {
+    eprintln!("[native-audio] open_streams req: host={:?} input={:?} output={:?}", req.host, req.input, req.output);
     let host = pick_host(req.host.as_deref())?;
-    let is_asio = host.id().name().eq_ignore_ascii_case("asio");
+    let host_name = host.id().name().to_string();
+    let is_asio = host_name.eq_ignore_ascii_case("asio");
 
     let input = match &req.input {
         Some(n) => find_device(host.input_devices().map_err(|e| e.to_string())?, n),
@@ -804,19 +818,22 @@ fn open_streams(req: &OpenRequest, shared: &Arc<Shared>) -> Result<(Streams, Eng
     }
     .or_else(|| host.default_input_device());
 
-    // ASIO es un único driver para entrada y salida: la salida es el mismo dispositivo que la entrada
-    let output = match &req.output {
-        Some(n) => find_device(host.output_devices().map_err(|e| e.to_string())?, n),
-        None => None,
+    // ASIO es un único driver para entrada y salida: entrada y salida deben compartir el MISMO
+    // objeto de dispositivo (clonarlo comparte el driver; cargar dos veces invalidaría el primero).
+    let output = if is_asio && input.is_some() {
+        input.clone()
+    } else {
+        match &req.output {
+            Some(n) => find_device(host.output_devices().map_err(|e| e.to_string())?, n),
+            None => None,
+        }
+        .or_else(|| host.default_output_device())
     }
-    .or_else(|| {
-        // Un driver ASIO es una instancia única: entrada y salida deben compartir el MISMO objeto
-        // de dispositivo (clonarlo comparte el driver). Dos objetos cargarían el driver dos veces y el
-        // segundo invalidaría al primero ("The requested device is no longer available").
-        if is_asio { input.clone() } else { None }
-    })
-    .or_else(|| host.default_output_device())
     .ok_or("No hay dispositivo de salida")?;
+
+    let in_name_dbg = input.as_ref().and_then(|d| d.name().ok());
+    let out_name_dbg = output.name().unwrap_or_default();
+    eprintln!("[native-audio] open_streams host={} input={:?} output={}", host_name, in_name_dbg, out_name_dbg);
 
     let out_ranges: Vec<_> = output.supported_output_configs().map_err(|e| format!("Salida: {}", e))?.collect();
     let out_spans: Vec<(u32, u32)> = out_ranges.iter().map(|r| (r.min_sample_rate().0, r.max_sample_rate().0)).collect();
@@ -832,7 +849,6 @@ fn open_streams(req: &OpenRequest, shared: &Arc<Shared>) -> Result<(Streams, Eng
         Some(r) => r,
         None => {
             use_input = false;
-            let host_name = host.id().name().to_string();
             let hint = if is_asio {
                 "Pon ambas a la misma en el panel de ASIO4ALL y desactiva los dispositivos que no uses."
             } else {
@@ -842,9 +858,9 @@ fn open_streams(req: &OpenRequest, shared: &Arc<Shared>) -> Result<(Streams, Eng
             warning = Some(format!(
                 "[{}] La entrada «{}» ({}) y la salida «{}» ({}) no comparten frecuencia. {}",
                 host_name,
-                input.as_ref().and_then(|d| d.name().ok()).unwrap_or_default(),
+                in_name_dbg.clone().unwrap_or_default(),
                 describe(in_spans.as_deref().unwrap_or(&[])),
-                output.name().unwrap_or_default(),
+                out_name_dbg,
                 describe(&out_spans),
                 hint
             ));
@@ -867,6 +883,15 @@ fn open_streams(req: &OpenRequest, shared: &Arc<Shared>) -> Result<(Streams, Eng
     } else {
         None
     };
+
+    eprintln!(
+        "[native-audio] cfg sr={} out=({}ch, {:?}) in={:?} warning={:?}",
+        sr,
+        out_cfg.channels(),
+        out_cfg.sample_format(),
+        in_cfg.as_ref().map(|c| (c.channels(), c.sample_format())),
+        warning,
+    );
 
     shared.sample_rate.store(sr, Ordering::Relaxed);
     let (cmd_tx, cmd_rx) = rtrb::RingBuffer::<MixerCommand>::new(256);
@@ -909,11 +934,12 @@ fn open_streams(req: &OpenRequest, shared: &Arc<Shared>) -> Result<(Streams, Eng
     if let Some(s) = &in_stream {
         s.play().map_err(|e| format!("No se pudo iniciar la entrada: {}", e))?;
     }
+    eprintln!("[native-audio] streams iniciados OK (host={}, in_ch={}, out_ch={})", host_name, in_channels, out_channels);
 
     let info = EngineInfo {
-        host: host.id().name().to_string(),
+        host: host_name,
         input: in_name,
-        output: output.name().unwrap_or_default(),
+        output: out_name_dbg,
         sample_rate: sr,
         input_channels: in_channels,
         output_channels: out_channels,

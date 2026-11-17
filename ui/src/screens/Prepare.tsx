@@ -297,9 +297,10 @@ function InterfaceCard() {
               { value: "web", label: "Navegador" },
             ]}
             onChange={(kind) =>
-              void selectEngine(kind).then(() => {
+              void selectEngine(kind).then(async () => {
                 update((st) => (st.engineKind = kind));
                 savePrefs();
+                await engine.refreshInputDevices();
               })
             }
           />

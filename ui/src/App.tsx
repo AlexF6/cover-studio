@@ -19,22 +19,29 @@ export function App() {
   const s = useStudio();
 
   useEffect(() => {
+    let cancelled = false;
     const uninstall = installShortcuts();
     startFrameLoop();
     void (async () => {
-      try {
-        await initBackend();
-      } catch (err) {
-        update((st) => (st.toast = { id: Date.now(), text: `No se pudo iniciar el backend de análisis: ${String(err)}`, kind: "error" }));
-      }
+      const backendReady = initBackend().catch((err) => {
+        if (!cancelled) {
+          update((st) => (st.toast = { id: Date.now(), text: `No se pudo iniciar el backend de análisis: ${String(err)}`, kind: "error" }));
+        }
+      });
       if (isTauri() && state.engineKind === "native") await selectEngine("native");
       else state.engineKind = "web";
+      if (cancelled) return;
       await engine.refreshInputDevices();
+      update(() => undefined);
+      await backendReady;
+      if (cancelled) return;
       void loadProbe();
       void loadAiStatus();
-      update(() => undefined);
     })();
-    return uninstall;
+    return () => {
+      cancelled = true;
+      uninstall();
+    };
   }, []);
 
   return (

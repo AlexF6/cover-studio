@@ -444,6 +444,7 @@ interface InputChain {
 }
 
 let input: InputChain | null = null;
+let openGeneration = 0;
 let workletLoaded = false;
 let recChunks: CapturedChunk[] = [];
 let stopResolver: (() => void) | null = null;
@@ -468,6 +469,7 @@ export async function refreshInputDevices(): Promise<void> {
 export async function openInput(): Promise<boolean> {
   if (input) return true;
   if (state.inputOpening) return false;
+  const gen = ++openGeneration;
   state.inputOpening = true;
   ui.render();
   const c = getCtx();
@@ -478,6 +480,7 @@ export async function openInput(): Promise<boolean> {
       URL.revokeObjectURL(url);
       workletLoaded = true;
     }
+    if (gen !== openGeneration) return false;
     // Sin cancelación de eco / supresión de ruido / AGC: destruyen el tono y la dinámica de la guitarra
     const constraints: MediaTrackConstraints = {
       echoCancellation: false,
@@ -495,6 +498,10 @@ export async function openInput(): Promise<boolean> {
       delete constraints.deviceId;
       state.inputDeviceId = "";
       stream = await navigator.mediaDevices.getUserMedia({ audio: constraints });
+    }
+    if (gen !== openGeneration) {
+      stream.getTracks().forEach((t) => t.stop());
+      return false;
     }
     const track = stream.getAudioTracks()[0];
     const settings = track.getSettings() as MediaTrackSettings & { latency?: number };
@@ -572,6 +579,7 @@ export async function openInput(): Promise<boolean> {
 }
 
 export async function closeInput(): Promise<void> {
+  ++openGeneration;
   if (state.recording) await stopRecording();
   if (!input) return;
   input.stream.getTracks().forEach((t) => t.stop());

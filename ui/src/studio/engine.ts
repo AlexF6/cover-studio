@@ -7,14 +7,20 @@ import { webEngine } from "./webEngine.js";
  */
 export let engine: StudioEngine = webEngine;
 
-export async function selectEngine(kind: "web" | "native"): Promise<void> {
-  if (kind === engine.kind) return;
-  engine.stopTransport(0);
-  await engine.closeInput();
-  if (kind === "native") {
-    const { nativeEngine } = await import("./nativeEngine.js");
-    engine = nativeEngine;
-  } else {
-    engine = webEngine;
-  }
+let pendingSwitch: Promise<void> = Promise.resolve();
+
+export function selectEngine(kind: "web" | "native"): Promise<void> {
+  const run = pendingSwitch.then(async () => {
+    if (kind === engine.kind) return;
+    engine.stopTransport(0);
+    await engine.closeInput();
+    if (kind === "native") {
+      const { nativeEngine } = await import("./nativeEngine.js");
+      engine = nativeEngine;
+    } else {
+      engine = webEngine;
+    }
+  });
+  pendingSwitch = run.catch(() => undefined);
+  return run;
 }

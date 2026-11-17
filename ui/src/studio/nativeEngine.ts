@@ -123,7 +123,9 @@ function pushSync(force = false): void {
   const key = JSON.stringify(params);
   if (!force && key === lastSyncKey) return;
   lastSyncKey = key;
-  void invoke("engine_sync", { params });
+  void invoke("engine_sync", { params }).catch((err) => {
+    console.error("[native-audio] engine_sync:", err);
+  });
 }
 
 async function poll(nowMs: number): Promise<void> {
@@ -193,7 +195,15 @@ const isAsio = (name: string) => name.toLowerCase() === "asio";
 
 /** Backend a usar: el elegido; en automático, ASIO si esta compilación lo incluye (si no, el del sistema). */
 function effectiveHost(): string | null {
-  if (state.nativeHost) return state.nativeHost;
+  if (state.nativeHost) {
+    if (
+      state.nativeHosts.length === 0 ||
+      state.nativeHosts.some((h) => h.toLowerCase() === state.nativeHost.toLowerCase())
+    ) {
+      return state.nativeHost;
+    }
+    state.nativeHost = "";
+  }
   return state.nativeHosts.find(isAsio) ?? null;
 }
 
@@ -217,6 +227,7 @@ async function refreshInputDevices(): Promise<void> {
 
 async function openInput(): Promise<boolean> {
   if (state.inputOpen && info) return true;
+  if (state.inputOpening) return false;
   state.inputOpening = true;
   ui.render();
   try {
@@ -252,6 +263,9 @@ async function closeInput(): Promise<void> {
   await invoke("engine_close").catch(() => undefined);
   info = null;
   state.inputOpen = false;
+  state.engineHostName = "";
+  state.engineInputName = "";
+  state.engineOutputName = "";
   state.playing = false;
   state.tuner = null;
   state.livePitchMidi = null;
