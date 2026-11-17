@@ -3,6 +3,7 @@ import { transposeChord } from "../lib/chordCapo.js";
 import type { GuitarTuningId } from "../lib/guitarTab.js";
 import { getTuningStringLabels } from "../lib/guitarTab.js";
 import { ClipLed, Icon, Meter, Segmented, Switch, TunerNeedle, TunerReadout } from "../components/common.js";
+import { ChordStyleControl } from "../components/ChordStyleControl.js";
 import { isTauri } from "../studio/api.js";
 import {
   deepStageLabel,
@@ -240,6 +241,8 @@ function SongCard() {
                 ? "Separando la guitarra de la mezcla…"
                 : "La separación de pistas se activa al terminar el análisis profundo."}
           </span>
+          <span style={{ fontWeight: 600, marginTop: 6 }}>Cómo sugerir los acordes</span>
+          <ChordStyleControl />
         </div>
       )}
     </section>

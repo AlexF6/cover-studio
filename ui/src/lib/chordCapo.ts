@@ -16,7 +16,7 @@ export interface GuitarChordDiagram {
   baseFret: number;
   /** Traste de cejilla si la forma es una cejilla completa (E-shape / A-shape). */
   barreFret: number | null;
-  kind: "open" | "barre" | "power";
+  kind: "open" | "barre" | "power" | "octave";
 }
 
 export const OPEN_GUITAR_SHAPES: Record<string, SixFrets> = {
@@ -49,6 +49,9 @@ export const OPEN_GUITAR_SHAPES: Record<string, SixFrets> = {
   E5: [0, 2, 2, -1, -1, -1],
   A5: [-1, 0, 2, 2, -1, -1],
   D5: [-1, -1, 0, 2, 3, -1],
+  E8: [0, -1, 2, -1, -1, -1],
+  A8: [-1, 0, -1, 2, -1, -1],
+  D8: [-1, -1, 0, -1, 3, -1],
 };
 
 // Plantillas de cejilla relativas a la tónica en la 6ta (E-shape) o 5ta cuerda (A-shape).
@@ -60,6 +63,7 @@ const E_SHAPES: Record<string, SixFrets> = {
   maj7: [0, 2, 1, 1, 0, 0],
   sus4: [0, 2, 2, 2, 0, 0],
   "5": [0, 2, 2, -1, -1, -1],
+  "8": [0, -1, 2, -1, -1, -1],
 };
 const A_SHAPES: Record<string, SixFrets> = {
   "": [-1, 0, 2, 2, 2, 0],
@@ -71,6 +75,7 @@ const A_SHAPES: Record<string, SixFrets> = {
   sus4: [-1, 0, 2, 2, 3, 0],
   dim: [-1, 0, 1, 2, 1, -1],
   "5": [-1, 0, 2, 2, -1, -1],
+  "8": [-1, 0, -1, 2, -1, -1],
 };
 
 function parseChordRootAndQuality(chord: string): { root: string; quality: string } | null {
@@ -104,10 +109,19 @@ export function transposeChord(chord: string, semitones: number): string {
   return `${CHROMATIC_SHARP[targetIdx]}${parsed.quality}`;
 }
 
+function toRootSuffix(chord: string, suffix: string): string {
+  const parsed = parseChordRootAndQuality(chord);
+  return parsed ? `${parsed.root}${suffix}` : chord;
+}
+
 /** Convierte cualquier acorde a su power chord (raíz + quinta), típico en guitarra eléctrica. */
 export function toPowerChord(chord: string): string {
-  const parsed = parseChordRootAndQuality(chord);
-  return parsed ? `${parsed.root}5` : chord;
+  return toRootSuffix(chord, "5");
+}
+
+/** Convierte cualquier acorde a una forma en octavas (raíz + octava en dos cuerdas). */
+export function toOctaveChord(chord: string): string {
+  return toRootSuffix(chord, "8");
 }
 
 export interface CapoRecommendation {
@@ -162,8 +176,10 @@ export function getChordDiagram(chord: string): GuitarChordDiagram | null {
   const open = OPEN_GUITAR_SHAPES[chord];
   const parsed = parseChordRootAndQuality(chord);
   const isPower = parsed?.quality === "5";
+  const isOctave = parsed?.quality === "8";
+  const twoStringKind = isOctave ? "octave" : isPower ? "power" : null;
   if (open) {
-    return { chord, frets: open, baseFret: 1, barreFret: null, kind: isPower ? "power" : "open" };
+    return { chord, frets: open, baseFret: 1, barreFret: null, kind: twoStringKind ?? "open" };
   }
   if (!parsed) return null;
   const rootIdx = CHROMATIC_SHARP.indexOf(parsed.root as (typeof CHROMATIC_SHARP)[number]);
@@ -188,8 +204,8 @@ export function getChordDiagram(chord: string): GuitarChordDiagram | null {
     chord,
     frets: pick.frets,
     baseFret: lowestFretted(pick.frets),
-    barreFret: isPower ? null : pick.root,
-    kind: isPower ? "power" : "barre",
+    barreFret: twoStringKind ? null : pick.root,
+    kind: twoStringKind ?? "barre",
   };
 }
 

@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { beatInBar, beatLengthSec } from "../lib/beatGrid.js";
 import { chordIndexAt, nextChordChange } from "../lib/chordCapo.js";
 import { ChordDiagram, Icon, Meter, Segmented, TunerReadout } from "../components/common.js";
+import { ChordStyleControl } from "../components/ChordStyleControl.js";
 import { SpeedControl } from "../components/SpeedControl.js";
 import { chordViews, detectedKey, exportNotesMidi, hasVoiceMelody, setPractice, setTabSource, toggleGuitarMonitor } from "../studio/actions.js";
 import { currentCapo, drawChordLane, drawFretboard, drawGuitarTab } from "../studio/draw.js";
@@ -73,7 +74,9 @@ function NowNext() {
   const barInfo = useFrameText((t) => {
     const bar = Math.floor((t - state.beatOffsetSec) / barLen) + 1;
     const parts = [bar > 0 ? `Compás ${bar}` : "Intro"];
-    if (current && capo > 0) parts.push(`suena ${current.sounding} con capo ${capo}`);
+    if (current && state.chordStyle === "power") parts.push(`power chord · ${current.sounding}`);
+    else if (current && state.chordStyle === "octave") parts.push(`octava · ${current.sounding}`);
+    else if (current && capo > 0) parts.push(`suena ${current.sounding} con capo ${capo}`);
     else if (detectedKey()) parts.push(`tonalidad ${detectedKey()}`);
     return parts.join(" · ");
   });
@@ -128,8 +131,9 @@ function ChordLane() {
   const ref = useFrameCanvas((canvas, t) => drawChordLane(canvas, t, views));
   return (
     <section className="lane-card" aria-label="Carril de acordes">
-      <div className="row muted" style={{ justifyContent: "space-between" }}>
+      <div className="row muted" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
         <span>Ahora</span>
+        <ChordStyleControl />
         <span>Próximos compases</span>
       </div>
       <canvas ref={ref} className="lane-canvas-play" />

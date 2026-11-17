@@ -96,6 +96,7 @@ export type PracticeMix = "original" | "noguitar" | "guitar";
 export type ToastKind = "info" | "ok" | "warn" | "error";
 export type ModalKind = "diag" | "help" | null;
 export type EngineKind = "web" | "native";
+export type ChordStyle = "full" | "power" | "octave";
 
 export interface InputDeviceView {
   deviceId: string;
@@ -138,7 +139,7 @@ export const state = {
   // Guitarra
   tuning: "standard" as GuitarTuningId,
   capoMode: "auto" as "auto" | number,
-  chordStyle: "full" as "full" | "power",
+  chordStyle: "full" as ChordStyle,
   a4Hz: 440,
   showTab: false,
   /** Qué línea se muestra en la tablatura: la guitarra original o la melodía de la voz. */
@@ -322,6 +323,8 @@ export function loadPrefs(): void {
       if (!(key in saved)) continue;
       if (key === "capoMode") {
         if (saved[key] === "auto" || typeof saved[key] === "number") target[key] = saved[key];
+      } else if (key === "chordStyle") {
+        if (saved[key] === "full" || saved[key] === "power" || saved[key] === "octave") target[key] = saved[key];
       } else if (typeof saved[key] === typeof target[key]) {
         target[key] = saved[key];
       }

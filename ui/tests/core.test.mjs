@@ -6,6 +6,7 @@ import {
   getChordDiagram,
   nextChordChange,
   suggestCapoPosition,
+  toOctaveChord,
   toPowerChord,
   transposeChord,
 } from "/tmp/covers-ui-core-dist/lib/chordCapo.js";
@@ -261,6 +262,17 @@ test("getChordDiagram covers barre, power and seventh chords from the analyzer",
   assert.deepEqual(c5.frets, [-1, 3, 5, 5, -1, -1]);
   assert.ok(getChordDiagram("G#m7"));
   assert.equal(toPowerChord("Bbm7"), "A#5");
+  assert.equal(toOctaveChord("Bbm7"), "A#8");
+  const c8 = getChordDiagram("C8");
+  assert.equal(c8.kind, "octave");
+  assert.equal(c8.barreFret, null);
+  assert.deepEqual(c8.frets, [-1, 3, -1, 5, -1, -1]);
+  const g8 = getChordDiagram("G8");
+  assert.equal(g8.kind, "octave");
+  assert.deepEqual(g8.frets, [3, -1, 5, -1, -1, -1]);
+  const d8 = getChordDiagram("D8");
+  assert.equal(d8.kind, "octave");
+  assert.deepEqual(d8.frets, [-1, -1, 0, -1, 3, -1]);
 });
 
 test("chordIndexAt and nextChordChange follow the song", () => {

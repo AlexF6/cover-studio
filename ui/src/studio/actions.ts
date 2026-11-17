@@ -1,4 +1,4 @@
-import { suggestCapoPosition, toPowerChord, transposeChord } from "../lib/chordCapo.js";
+import { suggestCapoPosition, toOctaveChord, toPowerChord, transposeChord } from "../lib/chordCapo.js";
 import { beatLengthSec, offsetForDownbeatAt } from "../lib/beatGrid.js";
 import { midiToName, remapNotesToGuitarTab } from "../lib/guitarTab.js";
 import { pickActiveDriver } from "../lib/driverStatus.js";
@@ -14,6 +14,7 @@ import {
   timelineLengthSec,
   ui,
   update,
+  type ChordStyle,
   type DeepAnalysis,
   type PracticeMix,
   type Screen,
@@ -241,6 +242,17 @@ export interface ChordView {
 let chordCacheKey = "";
 let chordCache: ChordView[] = [];
 
+function formatChordForStyle(chord: string, style: ChordStyle): string {
+  if (style === "power") return toPowerChord(chord);
+  if (style === "octave") return toOctaveChord(chord);
+  return chord;
+}
+
+export function setChordStyle(style: ChordStyle): void {
+  update((st) => (st.chordStyle = style));
+  savePrefs();
+}
+
 export function chordViews(): ChordView[] {
   const raw = state.deepResult?.chords ?? state.analysis?.chords ?? [];
   const key = `${state.trackHash}|${raw.length}|${!!state.deepResult}|${state.transpose}|${state.capoMode}|${state.chordStyle}`;
@@ -252,7 +264,7 @@ export function chordViews(): ChordView[] {
     else merged.push({ startSec: seg.startSec, endSec: seg.endSec, chord: seg.chord });
   }
   const sounding = merged.map((m) => transposeChord(m.chord, state.transpose));
-  autoCapo.value = state.chordStyle === "power" ? 0 : suggestCapoPosition([...new Set(sounding)]).capoFret;
+  autoCapo.value = state.chordStyle === "full" ? suggestCapoPosition([...new Set(sounding)]).capoFret : 0;
   const capo = currentCapo();
   chordCache = merged.map((m, i) => {
     const shape = transposeChord(sounding[i], -capo);
@@ -260,7 +272,7 @@ export function chordViews(): ChordView[] {
       startSec: m.startSec,
       endSec: m.endSec,
       sounding: sounding[i],
-      chord: state.chordStyle === "power" ? toPowerChord(shape) : shape,
+      chord: formatChordForStyle(shape, state.chordStyle),
     };
   });
   chordCacheKey = key;
