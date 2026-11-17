@@ -8,6 +8,7 @@ import { autoCapo, currentCapo } from "./draw.js";
 import {
   baseName,
   bpm,
+  guitarTrack,
   savePrefs,
   state,
   timelineLengthSec,
@@ -288,6 +289,16 @@ export function setLoopPoint(which: "a" | "b"): void {
 export function setDownbeatHere(): void {
   state.beatOffsetSec = offsetForDownbeatAt(engine.getSongTime(), bpm());
   ui.toast("Rejilla del metrónomo alineada: el cursor es ahora el tiempo 1.", "ok");
+}
+
+/** Activa o desactiva el monitoreo en vivo de la guitarra (tanto fuera de grabación como grabando). */
+export function toggleGuitarMonitor(on?: boolean): void {
+  const gt = guitarTrack();
+  const next = on ?? gt.monitoring !== "software";
+  update(() => (gt.monitoring = next ? "software" : "off"));
+  engine.applyMonitoring();
+  savePrefs();
+  if (next && !state.inputOpen) void engine.openInput();
 }
 
 export function goToScreen(screen: Screen): void {

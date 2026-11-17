@@ -14,6 +14,7 @@ import {
   setPractice,
   startDeepAnalysis,
   stemsReady,
+  toggleGuitarMonitor,
 } from "../studio/actions.js";
 import { autoCapo, currentCapo } from "../studio/draw.js";
 import { engine, selectEngine } from "../studio/engine.js";
@@ -436,11 +437,7 @@ function InterfaceCard() {
         <Switch
           label="Monitoreo por software"
           checked={gt.monitoring === "software"}
-          onChange={(on) => {
-            update(() => (gt.monitoring = on ? "software" : "off"));
-            engine.applyMonitoring();
-            savePrefs();
-          }}
+          onChange={(on) => toggleGuitarMonitor(on)}
         />
       </div>
 

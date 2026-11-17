@@ -1,11 +1,11 @@
 import { useRef, useState } from "react";
 import { Icon } from "../components/common.js";
 import { SpeedControl } from "../components/SpeedControl.js";
-import { chordViews, setDownbeatHere, setLoopPoint } from "../studio/actions.js";
+import { chordViews, setDownbeatHere, setLoopPoint, toggleGuitarMonitor } from "../studio/actions.js";
 import { drawTakeLane, drawTimeline, type DragSelection } from "../studio/draw.js";
 import { engine } from "../studio/engine.js";
 import { useFrameCanvas, useFrameText, useStudio } from "../studio/hooks.js";
-import { fmtTime, savePrefs, state, timelineLengthSec, update, type RecordedTake } from "../studio/state.js";
+import { fmtTime, guitarTrack, savePrefs, state, timelineLengthSec, update, type RecordedTake } from "../studio/state.js";
 
 const MIX_LABEL = { original: "original", noguitar: "sin guitarra", guitar: "solo guitarra" } as const;
 
@@ -26,6 +26,7 @@ export function Studio() {
 function Toolbar() {
   const s = useStudio();
   const clock = useFrameText((t) => fmtTime(t, true));
+  const monOn = guitarTrack().monitoring === "software";
   return (
     <div className="toolbar">
       <button type="button" className="btn btn-icon" aria-label="Volver al inicio o al punto A" onClick={() => engine.seekTo(s.loopEnabled && engine.hasValidLoop() ? s.loopStartSec : 0)}>
@@ -51,6 +52,15 @@ function Toolbar() {
       </button>
       <button type="button" className="btn" aria-pressed={s.metronomeEnabled} onClick={() => update((st) => (st.metronomeEnabled = !st.metronomeEnabled))}>
         Metrónomo
+      </button>
+      <button
+        type="button"
+        className="btn"
+        aria-pressed={monOn}
+        title="Escuchar la guitarra en vivo por la app (fuera de grabación y grabando)"
+        onClick={() => toggleGuitarMonitor()}
+      >
+        Monitor
       </button>
       <SpeedControl />
       <label className="row muted">

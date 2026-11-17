@@ -3,7 +3,7 @@ import { beatInBar, beatLengthSec } from "../lib/beatGrid.js";
 import { chordIndexAt, nextChordChange } from "../lib/chordCapo.js";
 import { ChordDiagram, Icon, Meter, Segmented, TunerReadout } from "../components/common.js";
 import { SpeedControl } from "../components/SpeedControl.js";
-import { chordViews, detectedKey, exportNotesMidi, hasVoiceMelody, setPractice, setTabSource } from "../studio/actions.js";
+import { chordViews, detectedKey, exportNotesMidi, hasVoiceMelody, setPractice, setTabSource, toggleGuitarMonitor } from "../studio/actions.js";
 import { currentCapo, drawChordLane, drawFretboard, drawGuitarTab } from "../studio/draw.js";
 import { getChordDiagram } from "../lib/chordCapo.js";
 import { engine } from "../studio/engine.js";
@@ -193,7 +193,9 @@ function CountInOverlay() {
 export function Dock() {
   const s = useStudio();
   const clock = useFrameText((t) => fmtTime(t, true));
-  const gch = (guitarTrack().inputChannelIndex >= 1 ? 1 : 0) as 0 | 1;
+  const gt = guitarTrack();
+  const gch = (gt.inputChannelIndex >= 1 ? 1 : 0) as 0 | 1;
+  const monOn = gt.monitoring === "software";
   return (
     <footer className="dock">
       <div className="row" style={{ gap: 14 }}>
@@ -259,6 +261,15 @@ export function Dock() {
           }}
         >
           Tablatura
+        </button>
+        <button
+          type="button"
+          className="btn"
+          aria-pressed={monOn}
+          title="Escuchar la guitarra en vivo por la app (fuera de grabación y grabando)"
+          onClick={() => toggleGuitarMonitor()}
+        >
+          Monitor
         </button>
         {s.renderingPractice && <span className="muted">Preparando pista…</span>}
       </div>
