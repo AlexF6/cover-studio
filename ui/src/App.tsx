@@ -7,6 +7,7 @@ import { Experience } from "./screens/Experience.js";
 import { Play } from "./screens/Play.js";
 import { Prepare } from "./screens/Prepare.js";
 import { Studio } from "./screens/Studio.js";
+import { DEMO_CLIP_MAX_SEC } from "./lib/clientAnalyzer.js";
 import { goToScreen, installShortcuts, loadAiStatus, loadDemoTrack, loadProbe } from "./studio/actions.js";
 import { initBackend, isStaticDemo, isTauri } from "./studio/api.js";
 import { engine, selectEngine } from "./studio/engine.js";
@@ -240,6 +241,31 @@ export function App() {
       {s.screen === "studio" && <Studio />}
 
       <ExperienceMenu open={menuOpen} onClose={() => setMenuOpen(false)} />
+      {s.analyzing && s.analyzingModal && (
+        <div className="xp-analyze-overlay" role="status" aria-live="polite">
+          <div className="xp-analyze-card">
+            <div className="row" style={{ justifyContent: "space-between", width: "100%" }}>
+              <span className="chip ok mono">RECORTE DEMO · HASTA {DEMO_CLIP_MAX_SEC} S</span>
+              <span className="mono" style={{ fontSize: 14, color: "#74d4f7" }}>
+                {Math.max(5, Math.round(s.analyzeProgress * 100))} %
+              </span>
+            </div>
+            <h2 className="xp-analyze-title">Extrayendo acordes y notas…</h2>
+            <p className="muted" style={{ fontSize: 14 }}>
+              <strong>{s.trackName}</strong> — {s.analyzeStage || "Procesando recorte en el navegador…"}
+            </p>
+            <div className="xp-progress-track">
+              <div
+                className="xp-progress-fill"
+                style={{ width: `${Math.max(8, Math.round(s.analyzeProgress * 100))}%` }}
+              />
+            </div>
+            <span className="muted mono" style={{ fontSize: 11 }}>
+              Se procesa un recorte de hasta {DEMO_CLIP_MAX_SEC} s para detectar tempo, tonalidad y acordes en segundos sin servidor.
+            </span>
+          </div>
+        </div>
+      )}
       <ToastView />
       {s.modal === "help" && <HelpModal />}
       {s.modal === "diag" && <DiagnosticsModal />}

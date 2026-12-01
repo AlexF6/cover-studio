@@ -76,10 +76,11 @@ export async function handleTrackUpload(file: File): Promise<void> {
   Object.assign(state, {
     tabSource: "guitar",
     analyzing: true,
+    analyzingModal: true,
     analyzeStage: api.isStaticDemo()
       ? "Analizando recorte de hasta 45 s para extraer acordes rápido…"
       : "Analizando pista…",
-    analyzeProgress: 0.04,
+    analyzeProgress: 0.05,
     clipInfo: null,
     analysis: null,
     deepResult: null,
@@ -139,6 +140,7 @@ export async function handleTrackUpload(file: File): Promise<void> {
     ui.toast(`Error procesando la canción: ${String(err)}`, "error");
   } finally {
     state.analyzing = false;
+    state.analyzingModal = false;
     state.analyzeStage = "";
     state.analyzeProgress = 0;
     ui.render();
@@ -156,6 +158,7 @@ export async function loadDemoTrack(silent = false): Promise<void> {
   Object.assign(state, {
     tabSource: "guitar",
     analyzing: true,
+    analyzingModal: !silent,
     analyzeStage: "Cargando pista demo…",
     analyzeProgress: 0.3,
     clipInfo: null,
@@ -202,6 +205,7 @@ export async function loadDemoTrack(silent = false): Promise<void> {
     ui.toast(`No se pudo cargar la canción demo: ${String(err)}`, "error");
   } finally {
     state.analyzing = false;
+    state.analyzingModal = false;
     ui.render();
   }
 }

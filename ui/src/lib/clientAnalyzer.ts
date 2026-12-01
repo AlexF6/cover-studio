@@ -213,7 +213,21 @@ function matchChord(chroma: Float32Array): { chord: string; confidence: number }
   return { chord: bestName, confidence: Math.max(0, Math.min(1, bestScore)) };
 }
 
-const yieldFrame = () => new Promise<void>((r) => setTimeout(r, 0));
+const yieldPaint = (minMs = 0) =>
+  new Promise<void>((resolve) => {
+    if (typeof requestAnimationFrame !== "function") {
+      setTimeout(resolve, 0);
+      return;
+    }
+    const start = performance.now();
+    const waitFrame = () => {
+      requestAnimationFrame(() => {
+        if (performance.now() - start >= minMs) resolve();
+        else waitFrame();
+      });
+    };
+    requestAnimationFrame(waitFrame);
+  });
 
 /**
  * Analiza un recorte de audio mono (hasta `DEMO_CLIP_MAX_SEC` s) directamente en el navegador:
@@ -230,19 +244,19 @@ export async function analyzeMonoClient(
   const clip = wasClipped ? mono.subarray(0, maxSamples) : mono;
   const durationSec = Math.round((clip.length / sampleRateHz) * 1000) / 1000;
 
-  onProgress?.("Recortando y preparando audio…", 0.12);
-  await yieldFrame();
+  onProgress?.(`Recortando audio a los primeros ${Math.round(durationSec)} s…`, 0.16);
+  await yieldPaint(140);
 
   const waveformPeaks = computePeaks(clip, 320);
   const { data: ds, sr } = downsampleMono(clip, sampleRateHz, 11025);
 
-  onProgress?.("Detectando tempo (BPM)…", 0.28);
-  await yieldFrame();
+  onProgress?.("Detectando tempo (BPM) y pulso…", 0.32);
+  await yieldPaint(140);
   const bpm = estimateBpm(ds, sr);
 
   // Cromagrama por ventanas FFT de 2048 muestras (~0.185 s) para acordes y tonalidad
-  onProgress?.("Extrayendo acordes del recorte…", 0.42);
-  await yieldFrame();
+  onProgress?.("Extrayendo acordes del recorte…", 0.46);
+  await yieldPaint(120);
 
   const winSize = 2048;
   const hopSize = 2048; // ~0.185 s por paso
@@ -287,9 +301,9 @@ export async function analyzeMonoClient(
     for (let i = 0; i < 12; i += 1) globalChroma[i] += ch[i];
     chromas.push(ch);
 
-    if (f % 36 === 35) {
-      onProgress?.("Extrayendo acordes del recorte…", 0.42 + (f / totalFrames) * 0.3);
-      await yieldFrame();
+    if (f % 30 === 29) {
+      onProgress?.("Extrayendo acordes del recorte…", 0.46 + (f / totalFrames) * 0.28);
+      await yieldPaint(0);
     }
   }
 
@@ -332,7 +346,7 @@ export async function analyzeMonoClient(
 
   // Notas / melodía para tablatura usando YIN en el recorte
   onProgress?.("Transcribiendo notas para tablatura…", 0.78);
-  await yieldFrame();
+  await yieldPaint(120);
 
   const notes: ClientNoteEvent[] = [];
   const noteWin = 1024;
@@ -362,9 +376,9 @@ export async function analyzeMonoClient(
       if (activeNote.endSec - activeNote.startSec >= 0.14) notes.push(activeNote);
       activeNote = null;
     }
-    if (i % 80 === 79) {
-      onProgress?.("Transcribiendo notas para tablatura…", 0.78 + (i / Math.max(1, nSteps)) * 0.2);
-      await yieldFrame();
+    if (i % 70 === 69) {
+      onProgress?.("Transcribiendo notas para tablatura…", 0.78 + (i / Math.max(1, nSteps)) * 0.18);
+      await yieldPaint(0);
     }
   }
   if (activeNote && activeNote.endSec - activeNote.startSec >= 0.14) notes.push(activeNote);

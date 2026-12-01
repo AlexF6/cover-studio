@@ -2060,6 +2060,113 @@ kbd {
   }
 }
 
+/* Overlay global de progreso al extraer acordes */
+.xp-analyze-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(10, 11, 14, 0.72);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  animation: xp-fade 0.18s ease;
+}
+
+.xp-analyze-card {
+  width: min(500px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 28px 30px;
+  border-radius: 20px;
+  background: rgba(20, 22, 27, 0.92);
+  border: 1px solid rgba(116, 212, 247, 0.28);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+
+.xp-analyze-title {
+  font-family: var(--display);
+  font-size: 24px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+/* Barra interactiva de progreso y mapa de acordes en modo Tocar */
+.play-scrub-wrap {
+  padding-top: 6px;
+}
+
+.play-scrub {
+  position: relative;
+  height: 34px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
+}
+
+.play-scrub:hover {
+  border-color: rgba(255, 255, 255, 0.26);
+}
+
+.play-scrub-loop {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(242, 169, 59, 0.16);
+  border-left: 1px solid rgba(242, 169, 59, 0.7);
+  border-right: 1px solid rgba(242, 169, 59, 0.7);
+  pointer-events: none;
+}
+
+.play-scrub-fill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 0%;
+  background: linear-gradient(90deg, rgba(116, 212, 247, 0.24), rgba(242, 169, 59, 0.34));
+  pointer-events: none;
+}
+
+.play-scrub-chords {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.play-scrub-seg {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  padding-left: 6px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.72);
+  border-left: 1px solid rgba(255, 255, 255, 0.09);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.play-scrub-head {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0%;
+  width: 2px;
+  background: #ffffff;
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.85);
+  pointer-events: none;
+}
+
 /* Menú overlay a pantalla completa */
 .xp-menu {
   position: fixed;

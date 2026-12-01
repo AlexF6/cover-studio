@@ -90,16 +90,19 @@ export async function demoAnalyzeUpload(
   wasClipped?: boolean;
   originalDurationSec?: number;
 }> {
-  onProgress?.("Decodificando audio…", 0.06);
+  onProgress?.("Decodificando audio…", 0.08);
+  await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
   const decoded = await decodeBuffer(bytes);
+  const originalDurationSec = Math.round(decoded.duration * 10) / 10;
   const maxFrames = Math.min(decoded.length, Math.round(DEMO_CLIP_MAX_SEC * decoded.sampleRate));
   const wasClipped = decoded.length > maxFrames;
 
-  const mono = new Float32Array(decoded.length);
+  // Solo mezcla a mono los primeros 45 s para evitar bloquear la UI en canciones largas
+  const mono = new Float32Array(maxFrames);
   const nCh = decoded.numberOfChannels;
   for (let ch = 0; ch < nCh; ch += 1) {
     const data = decoded.getChannelData(ch);
-    for (let i = 0; i < data.length; i += 1) mono[i] += data[i] / nCh;
+    for (let i = 0; i < maxFrames; i += 1) mono[i] += data[i] / nCh;
   }
 
   const res = await analyzeMonoClient(mono, decoded.sampleRate, onProgress);
@@ -108,7 +111,8 @@ export async function demoAnalyzeUpload(
   let storedDecoded = decoded;
   let clippedBytes: ArrayBuffer | undefined;
   if (wasClipped) {
-    onProgress?.("Preparando recorte de 45 s…", 0.96);
+    onProgress?.(`Preparando recorte de ${DEMO_CLIP_MAX_SEC} s…`, 0.96);
+    await new Promise<void>((r) => requestAnimationFrame(() => r()));
     const chs = extractChannels(decoded).map((c) => c.subarray(0, maxFrames));
     clippedBytes = encodeWav(chs, decoded.sampleRate, 16);
     storedBytes = clippedBytes.slice(0);
@@ -130,8 +134,8 @@ export async function demoAnalyzeUpload(
     trackHash,
     analysis,
     clippedBytes,
-    wasClipped: res.wasClipped,
-    originalDurationSec: res.originalDurationSec,
+    wasClipped,
+    originalDurationSec,
   };
 }
 

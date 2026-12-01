@@ -126,17 +126,94 @@ function useBeatDots() {
 }
 
 function ChordLane() {
-  useStudio();
+  const s = useStudio();
   const views = chordViews();
   const ref = useFrameCanvas((canvas, t) => drawChordLane(canvas, t, views));
+  const dur = songDurationSec();
+  const fillRef = useRef<HTMLDivElement | null>(null);
+  const headRef = useRef<HTMLDivElement | null>(null);
+  const posText = useFrameText((t) => `${fmtTime(t, true)} / ${fmtTime(dur)}`);
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const draggingRef = useRef(false);
+
+  useFrame((_n, t) => {
+    const pct = dur > 0 ? Math.max(0, Math.min(100, (t / dur) * 100)) : 0;
+    if (fillRef.current) fillRef.current.style.width = `${pct.toFixed(2)}%`;
+    if (headRef.current) headRef.current.style.left = `${pct.toFixed(2)}%`;
+  });
+
+  const seekClientX = (clientX: number) => {
+    const el = barRef.current;
+    if (!el || dur <= 0) return;
+    const rect = el.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+    engine.seekTo(ratio * dur);
+  };
+
   return (
     <section className="lane-card" aria-label="Carril de acordes">
       <div className="row muted" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
         <span>Ahora</span>
         <ChordStyleControl />
-        <span>Próximos compases</span>
+        <span className="row" style={{ gap: 10 }}>
+          {s.clipInfo?.wasClipped && <span className="chip mono">Recorte {s.clipInfo.clipSec}s</span>}
+          <span ref={posText} className="mono" />
+        </span>
       </div>
       <canvas ref={ref} className="lane-canvas-play" />
+      {dur > 0 && (
+        <div className="play-scrub-wrap">
+          <div
+            ref={barRef}
+            className="play-scrub"
+            role="slider"
+            tabIndex={0}
+            aria-label="Progreso de la canción y mapa de acordes"
+            aria-valuemin={0}
+            aria-valuemax={Math.round(dur)}
+            data-interactive="scrubber"
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId);
+              draggingRef.current = true;
+              seekClientX(e.clientX);
+            }}
+            onPointerMove={(e) => {
+              if (draggingRef.current) seekClientX(e.clientX);
+            }}
+            onPointerUp={() => {
+              draggingRef.current = false;
+            }}
+          >
+            {s.loopEnabled && engine.hasValidLoop() && (
+              <div
+                className="play-scrub-loop"
+                style={{
+                  left: `${(s.loopStartSec / dur) * 100}%`,
+                  width: `${((s.loopEndSec - s.loopStartSec) / dur) * 100}%`,
+                }}
+              />
+            )}
+            <div ref={fillRef} className="play-scrub-fill" />
+            <div className="play-scrub-chords" aria-hidden="true">
+              {views.map((v, i) => {
+                const left = (v.startSec / dur) * 100;
+                const width = Math.max(0.5, ((v.endSec - v.startSec) / dur) * 100);
+                return (
+                  <span
+                    key={`${i}-${v.startSec}`}
+                    className="play-scrub-seg mono"
+                    style={{ left: `${left}%`, width: `${width}%` }}
+                    title={`${v.chord} (${fmtTime(v.startSec)})`}
+                  >
+                    {width >= 4.2 ? v.chord : ""}
+                  </span>
+                );
+              })}
+            </div>
+            <div ref={headRef} className="play-scrub-head" />
+          </div>
+        </div>
+      )}
     </section>
   );
 }
