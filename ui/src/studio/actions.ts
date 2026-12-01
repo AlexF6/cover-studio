@@ -76,6 +76,11 @@ export async function handleTrackUpload(file: File): Promise<void> {
   Object.assign(state, {
     tabSource: "guitar",
     analyzing: true,
+    analyzeStage: api.isStaticDemo()
+      ? "Analizando recorte de hasta 45 s para extraer acordes rápido…"
+      : "Analizando pista…",
+    analyzeProgress: 0.04,
+    clipInfo: null,
     analysis: null,
     deepResult: null,
     deep: { status: "idle", stage: "", progress: 0 },
@@ -94,20 +99,38 @@ export async function handleTrackUpload(file: File): Promise<void> {
     loopEnabled: false,
     playTimeSec: 0,
   });
-  ui.toast(`Analizando «${file.name}»…`, "info");
+  ui.toast(
+    api.isStaticDemo()
+      ? `Procesando recorte de hasta 45 s de «${file.name}» para extraer acordes y tempo…`
+      : `Analizando «${file.name}»…`,
+    "info"
+  );
 
   try {
     const bytes = await file.arrayBuffer();
-    const res = await api.analyzeUpload(file, bytes);
+    const res = await api.analyzeUpload(file, bytes, (stage, progress) => {
+      state.analyzeStage = stage;
+      state.analyzeProgress = progress;
+      ui.render();
+    });
     state.trackHash = res.trackHash;
-    await engine.loadSong(file, bytes, res.localPath);
+    await engine.loadSong(file, res.clippedBytes ?? bytes, res.localPath);
     state.analysis = res.analysis;
+    state.clipInfo = res.wasClipped
+      ? { wasClipped: true, clipSec: Math.round(res.analysis.durationSec), originalSec: res.originalDurationSec ?? res.analysis.durationSec }
+      : null;
     state.songLoaded = true;
     state.loopStartSec = 0;
     state.loopEndSec = Math.min(12, res.analysis.durationSec);
     recomputeGuitarTab();
     if (api.isStaticDemo()) {
-      ui.toast(`«${file.name}» lista para reproducir, cambiar velocidad/tono, hacer loop y grabar tomas en el navegador.`, "ok");
+      const clipNote = res.wasClipped
+        ? ` (recorte de ${Math.round(res.analysis.durationSec)} s para análisis rápido)`
+        : "";
+      ui.toast(
+        `«${file.name}» lista${clipNote}: ${res.analysis.bpm.toFixed(1)} BPM · ${res.analysis.detectedKey} · ${res.analysis.chords.length} acordes.`,
+        "ok"
+      );
     } else {
       ui.toast(`Canción lista. Separando la guitarra y afinando acordes y tempo en segundo plano…`, "ok");
       void startDeepAnalysis();
@@ -116,6 +139,8 @@ export async function handleTrackUpload(file: File): Promise<void> {
     ui.toast(`Error procesando la canción: ${String(err)}`, "error");
   } finally {
     state.analyzing = false;
+    state.analyzeStage = "";
+    state.analyzeProgress = 0;
     ui.render();
   }
 }
@@ -131,6 +156,9 @@ export async function loadDemoTrack(silent = false): Promise<void> {
   Object.assign(state, {
     tabSource: "guitar",
     analyzing: true,
+    analyzeStage: "Cargando pista demo…",
+    analyzeProgress: 0.3,
+    clipInfo: null,
     analysis: null,
     deepResult: null,
     deep: { status: "idle", stage: "", progress: 0 },

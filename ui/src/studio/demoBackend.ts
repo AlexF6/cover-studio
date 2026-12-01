@@ -1,5 +1,6 @@
+import { analyzeMonoClient, DEMO_CLIP_MAX_SEC } from "../lib/clientAnalyzer.js";
 import { renderPracticeChannels } from "../lib/dspStretch.js";
-import { computePeaks, encodeWav } from "../lib/wavEncode.js";
+import { encodeWav } from "../lib/wavEncode.js";
 import type { AudioProbeResponse, LoopbackCalibrationDto } from "../types/audio.js";
 import type { AiHealthPayload, DeepAnalysis, PracticeMix, ProbeMode, TrackAnalysis } from "./state.js";
 
@@ -77,30 +78,61 @@ export async function loadDemoBundle(): Promise<{
   return { file, bytes, trackHash: DEMO_TRACK_HASH, analysis, deep };
 }
 
-/** Analiza en cliente cualquier canción que el visitante suba en la demo web. */
+/** Analiza en cliente un recorte (hasta 45 s) de cualquier canción subida en la demo web. */
 export async function demoAnalyzeUpload(
-  file: File,
-  bytes: ArrayBuffer
-): Promise<{ trackHash: string; analysis: TrackAnalysis }> {
+  _file: File,
+  bytes: ArrayBuffer,
+  onProgress?: (stage: string, progress: number) => void
+): Promise<{
+  trackHash: string;
+  analysis: TrackAnalysis;
+  clippedBytes?: ArrayBuffer;
+  wasClipped?: boolean;
+  originalDurationSec?: number;
+}> {
+  onProgress?.("Decodificando audio…", 0.06);
   const decoded = await decodeBuffer(bytes);
+  const maxFrames = Math.min(decoded.length, Math.round(DEMO_CLIP_MAX_SEC * decoded.sampleRate));
+  const wasClipped = decoded.length > maxFrames;
+
   const mono = new Float32Array(decoded.length);
   const nCh = decoded.numberOfChannels;
   for (let ch = 0; ch < nCh; ch += 1) {
     const data = decoded.getChannelData(ch);
     for (let i = 0; i < data.length; i += 1) mono[i] += data[i] / nCh;
   }
+
+  const res = await analyzeMonoClient(mono, decoded.sampleRate, onProgress);
+
+  let storedBytes = bytes.slice(0);
+  let storedDecoded = decoded;
+  let clippedBytes: ArrayBuffer | undefined;
+  if (wasClipped) {
+    onProgress?.("Preparando recorte de 45 s…", 0.96);
+    const chs = extractChannels(decoded).map((c) => c.subarray(0, maxFrames));
+    clippedBytes = encodeWav(chs, decoded.sampleRate, 16);
+    storedBytes = clippedBytes.slice(0);
+    storedDecoded = await decodeBuffer(storedBytes);
+  }
+
   const analysis: TrackAnalysis = {
-    durationSec: Math.round(decoded.duration * 1000) / 1000,
-    sampleRateHz: decoded.sampleRate,
-    bpm: 120,
-    detectedKey: "",
-    waveformPeaks: computePeaks(mono, 320),
-    chords: [],
-    notes: [],
+    durationSec: res.durationSec,
+    sampleRateHz: res.sampleRateHz,
+    bpm: res.bpm,
+    detectedKey: res.detectedKey,
+    waveformPeaks: res.waveformPeaks,
+    chords: res.chords,
+    notes: res.notes,
   };
   const trackHash = `local-${Date.now()}`;
-  tracks.set(trackHash, { bytes: bytes.slice(0), decoded, analysis, deep: null });
-  return { trackHash, analysis };
+  tracks.set(trackHash, { bytes: storedBytes, decoded: storedDecoded, analysis, deep: null });
+  return {
+    trackHash,
+    analysis,
+    clippedBytes,
+    wasClipped: res.wasClipped,
+    originalDurationSec: res.originalDurationSec,
+  };
 }
 
 export function demoGetDeepStatus(trackHash: string): { status: "done" | "idle"; stage: string; progress: number; result?: DeepAnalysis } {

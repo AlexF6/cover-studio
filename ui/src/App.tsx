@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { DiagnosticsModal, HelpModal, ToastView } from "./components/common.js";
+import { CursorAura } from "./components/CursorAura.js";
 import { ExperienceMenu } from "./components/ExperienceMenu.js";
 import { MistField } from "./components/MistField.js";
 import { Experience } from "./screens/Experience.js";
@@ -10,6 +11,7 @@ import { goToScreen, installShortcuts, loadAiStatus, loadDemoTrack, loadProbe } 
 import { initBackend, isStaticDemo, isTauri } from "./studio/api.js";
 import { engine, selectEngine } from "./studio/engine.js";
 import { startFrameLoop, useStudio } from "./studio/hooks.js";
+import { emitOrbImpulse, playClickPulse, playHoverTick } from "./studio/uxFx.js";
 import { state, update, type Screen } from "./studio/state.js";
 
 const SCREENS: Array<{ id: Screen; label: string }> = [
@@ -61,6 +63,7 @@ export function App() {
   return (
     <div className={`app ${isExperience ? "app--experience" : ""}`}>
       <MistField />
+      <CursorAura />
 
       <header className={`xp-chrome ${isExperience ? "xp-chrome--floating" : "xp-chrome--studio"}`}>
         {/* Izquierda: emblema minimalista Cover Studio */}
@@ -96,7 +99,13 @@ export function App() {
             <button
               type="button"
               className="xp-back-pill mono"
-              onClick={() => (xpStep > 0 ? setXpStep(xpStep - 1) : goToScreen("play"))}
+              onPointerEnter={() => playHoverTick(620)}
+              onClick={() => {
+                playClickPulse(293.66);
+                emitOrbImpulse(0, 0, 1);
+                if (xpStep > 0) setXpStep(xpStep - 1);
+                else goToScreen("play");
+              }}
             >
               {xpStep > 0 ? "BACK" : "SKIP → STAGE"}
             </button>
@@ -108,7 +117,11 @@ export function App() {
                   type="button"
                   className="xp-mode-item mono"
                   aria-current={s.screen === sc.id ? "page" : undefined}
-                  onClick={() => goToScreen(sc.id)}
+                  onPointerEnter={() => playHoverTick(640)}
+                  onClick={() => {
+                    playClickPulse(349.23);
+                    goToScreen(sc.id);
+                  }}
                 >
                   {sc.label}
                 </button>
@@ -124,7 +137,11 @@ export function App() {
             className={`xp-circle xp-circle--light ${menuOpen ? "open" : ""}`}
             aria-label={menuOpen ? "Cerrar menú" : "Abrir menú"}
             aria-expanded={menuOpen}
-            onClick={() => setMenuOpen((v) => !v)}
+            onPointerEnter={() => playHoverTick(760)}
+            onClick={() => {
+              playClickPulse(392);
+              setMenuOpen((v) => !v);
+            }}
           >
             {menuOpen ? (
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -143,9 +160,13 @@ export function App() {
           <button
             type="button"
             className={`xp-circle xp-circle--dark ${s.playing ? "playing" : ""}`}
-            aria-label={s.playing ? "Pausar audio" : "Reproducir expo.mp3"}
+            aria-label={s.playing ? "Pausar audio" : "Reproducir pista"}
             title={s.playing ? "Pausar reproducción (Espacio)" : "Reproducir pista (Espacio)"}
-            onClick={() => engine.togglePlay()}
+            onPointerEnter={() => playHoverTick(700)}
+            onClick={() => {
+              emitOrbImpulse(0, 0, 1.2);
+              engine.togglePlay();
+            }}
           >
             <span className="xp-eq" aria-hidden="true">
               <i />

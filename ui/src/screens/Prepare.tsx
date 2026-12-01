@@ -142,9 +142,28 @@ function SongCard() {
           <div className="field" style={{ gap: 2, flex: 1, minWidth: 0 }}>
             <strong>{s.trackName}</strong>
             <span className="muted">
-              {s.analyzing ? "Analizando…" : s.analysis ? `${fmtTime(s.analysis.durationSec)} · análisis rápido listo` : ""}
+              {s.analyzing
+                ? `${s.analyzeStage || "Procesando recorte…"} (${Math.round(s.analyzeProgress * 100)} %)`
+                : s.analysis
+                  ? `${fmtTime(s.analysis.durationSec)}${s.clipInfo?.wasClipped ? ` · recorte demo (original ${fmtTime(s.clipInfo.originalSec)})` : ""} · ${s.analysis.chords.length} acordes`
+                  : ""}
             </span>
           </div>
+        </div>
+      )}
+
+      {s.analyzing && (
+        <div className="field" aria-live="polite">
+          <div className="row" style={{ justifyContent: "space-between" }}>
+            <span className="label">{s.analyzeStage || "Procesando recorte de hasta 45 s…"}</span>
+            <span className="mono muted">{Math.round(s.analyzeProgress * 100)} %</span>
+          </div>
+          <div className="progress">
+            <div style={{ width: `${Math.max(6, Math.round(s.analyzeProgress * 100))}%` }} />
+          </div>
+          {isStaticDemo() && (
+            <span className="muted">En la demo web se analiza un recorte de hasta 45 s para extraer acordes y notas rápido sin servidor.</span>
+          )}
         </div>
       )}
 

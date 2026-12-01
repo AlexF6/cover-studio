@@ -1709,6 +1709,7 @@ kbd {
   width: 100%;
   height: 100%;
   display: block;
+  cursor: pointer;
 }
 
 .xp-telemetry {
@@ -1806,22 +1807,57 @@ kbd {
   margin-top: 4px;
 }
 
-/* Botones píldora monocromáticos con texto mono */
+/* Botones píldora monocromáticos con atracción magnética, resplandor de cursor y pulso de clic */
 .xp-pill {
-  height: 44px;
-  padding: 0 24px;
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 46px;
+  padding: 0 26px;
   border-radius: 999px;
   font-family: var(--mono);
   font-size: 13px;
   font-weight: 500;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+  white-space: nowrap;
   cursor: pointer;
-  transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+  will-change: transform;
+  transition:
+    transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    background 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease,
+    box-shadow 0.25s ease;
 }
 
-.xp-pill:hover:not(:disabled) {
-  transform: translateY(-1px);
+.xp-pill__glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle 90px at var(--mx, 50%) var(--my, 50%), rgba(125, 224, 255, 0.32), transparent 70%);
+  transition: opacity 0.22s ease;
+}
+
+.xp-pill:hover:not(:disabled) .xp-pill__glow {
+  opacity: 1;
+}
+
+.xp-pill__label {
+  position: relative;
+  z-index: 1;
+}
+
+.xp-pill--pulse {
+  animation: xp-pill-burst 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes xp-pill-burst {
+  0% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.45); }
+  100% { box-shadow: 0 0 0 18px rgba(255, 255, 255, 0); }
 }
 
 .xp-pill:disabled {
@@ -1838,27 +1874,123 @@ kbd {
 .xp-pill--solid:hover:not(:disabled) {
   background: #ffffff;
   border-color: #ffffff;
+  box-shadow: 0 10px 28px rgba(125, 224, 255, 0.16);
 }
 
 .xp-pill--muted {
-  background: rgba(255, 255, 255, 0.34);
-  color: #101012;
-  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.28);
+  color: #f4f6f9;
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 .xp-pill--muted:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.56);
+  background: rgba(255, 255, 255, 0.44);
+  color: #101012;
+  border-color: rgba(255, 255, 255, 0.55);
 }
 
 .xp-pill--outline {
-  background: transparent;
+  background: rgba(16, 16, 18, 0.38);
   color: rgba(255, 255, 255, 0.88);
   border: 1px solid rgba(255, 255, 255, 0.24);
+  backdrop-filter: blur(10px);
 }
 
 .xp-pill--outline:hover:not(:disabled) {
-  border-color: rgba(255, 255, 255, 0.65);
-  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* Línea de detalle reactiva al hover + barra de progreso durante análisis */
+.xp-hint {
+  min-height: 1.5em;
+  font-size: 12px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.46);
+  letter-spacing: 0.02em;
+  transition: color 0.2s ease;
+}
+
+.xp-progress-wrap {
+  width: 100%;
+  max-width: 460px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.xp-progress-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.xp-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #74d4f7, #ffffff);
+  box-shadow: 0 0 14px rgba(116, 212, 247, 0.55);
+  transition: width 0.22s ease;
+}
+
+/* Halo de cursor inmersivo */
+.xp-cursor {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 22px;
+  height: 22px;
+  margin-left: -11px;
+  margin-top: -11px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  background: rgba(125, 224, 255, 0.04);
+  pointer-events: none;
+  z-index: 60;
+  opacity: 0;
+  will-change: transform;
+  transition:
+    width 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    margin 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.2s ease,
+    background 0.2s ease,
+    opacity 0.25s ease;
+}
+
+.xp-cursor.is-hover {
+  width: 46px;
+  height: 46px;
+  margin-left: -23px;
+  margin-top: -23px;
+  border-color: rgba(255, 255, 255, 0.6);
+  background: rgba(125, 224, 255, 0.08);
+}
+
+.xp-cursor.is-orb {
+  width: 64px;
+  height: 64px;
+  margin-left: -32px;
+  margin-top: -32px;
+  border-color: rgba(125, 224, 255, 0.45);
+  background: rgba(125, 224, 255, 0.05);
+}
+
+.xp-cursor.is-down {
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  margin-top: -7px;
+  border-color: #ffffff;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+@media (pointer: coarse) {
+  .xp-cursor {
+    display: none;
+  }
 }
 
 /* Menú overlay a pantalla completa */

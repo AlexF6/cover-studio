@@ -46,10 +46,18 @@ export interface UploadResult {
   analysis: TrackAnalysis;
   /** Ruta en disco de la caché (la usa el motor nativo para cargar el audio). */
   localPath?: string;
+  /** En demo web: recorte WAV (hasta 45 s) listo para cargar en Web Audio. */
+  clippedBytes?: ArrayBuffer;
+  wasClipped?: boolean;
+  originalDurationSec?: number;
 }
 
-export function analyzeUpload(file: File, bytes: ArrayBuffer): Promise<UploadResult> {
-  if (isStaticDemo()) return demoAnalyzeUpload(file, bytes);
+export function analyzeUpload(
+  file: File,
+  bytes: ArrayBuffer,
+  onProgress?: (stage: string, progress: number) => void
+): Promise<UploadResult> {
+  if (isStaticDemo()) return demoAnalyzeUpload(file, bytes, onProgress);
   return fetchJson<UploadResult>(`/api/analyze-track?filename=${encodeURIComponent(file.name)}`, {
     method: "POST",
     headers: { "Content-Type": "application/octet-stream" },

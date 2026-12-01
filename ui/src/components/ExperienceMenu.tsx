@@ -2,6 +2,7 @@ import { detectedKey, goToScreen, loadDemoTrack } from "../studio/actions.js";
 import { DEMO_TRACK_HASH } from "../studio/demoBackend.js";
 import { engine } from "../studio/engine.js";
 import { useStudio } from "../studio/hooks.js";
+import { emitOrbImpulse, playClickPulse, playHoverTick } from "../studio/uxFx.js";
 import { bpm, update, type Screen } from "../studio/state.js";
 
 const NAV_ITEMS: Array<{ id: Screen; label: string; hint: string }> = [
@@ -17,12 +18,22 @@ export function ExperienceMenu({ open, onClose }: { open: boolean; onClose: () =
   if (!open) return null;
 
   const nav = (screen: Screen) => {
+    playClickPulse(392);
+    emitOrbImpulse(0, 0, 1.1);
     goToScreen(screen);
     onClose();
   };
 
   return (
-    <div className="xp-menu" role="dialog" aria-modal="true" aria-label="Navegación">
+    <div
+      className="xp-menu"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Navegación"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div className="xp-menu-inner">
         <div className="xp-menu-meta">
           <span className="eyebrow">COVER STUDIO · PORTFOLIO DEMO</span>
@@ -78,11 +89,12 @@ export function ExperienceMenu({ open, onClose }: { open: boolean; onClose: () =
         </div>
 
         <nav className="xp-menu-links" aria-label="Pantallas">
-          {NAV_ITEMS.map((item) => (
+          {NAV_ITEMS.map((item, idx) => (
             <button
               key={item.id}
               type="button"
               className={`xp-menu-link ${s.screen === item.id ? "active" : ""}`}
+              onPointerEnter={() => playHoverTick(540 + idx * 70)}
               onClick={() => nav(item.id)}
             >
               <span className="xp-menu-link-label">{item.label}</span>

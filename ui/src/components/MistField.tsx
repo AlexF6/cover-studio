@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { state } from "../studio/state.js";
+import { subscribeOrbImpulse } from "../studio/uxFx.js";
 import { getOutputEnergy } from "../studio/webEngine.js";
 
 /**
@@ -21,6 +22,10 @@ export function MistField() {
     let tx = mx;
     let ty = my;
     let smoothEnergy = 0;
+    let pulseBoost = 0;
+    const unsubPulse = subscribeOrbImpulse((imp) => {
+      pulseBoost = Math.min(0.65, pulseBoost + 0.38 * imp.strength);
+    });
 
     const resize = () => {
       // Baja resolución interna (estilo mist-field 720x450) estirada por CSS = niebla orgánica y ultra rápida
@@ -47,7 +52,8 @@ export function MistField() {
       mx += (tx - mx) * 0.03;
       my += (ty - my) * 0.03;
 
-      const rawEnergy = Math.max(getOutputEnergy(), state.levels[0] * 0.9, state.levels[1] * 0.9);
+      const rawEnergy = Math.max(getOutputEnergy(), state.levels[0] * 0.9, state.levels[1] * 0.9, pulseBoost);
+      pulseBoost *= 0.93;
       smoothEnergy += (rawEnergy - smoothEnergy) * 0.1;
 
       const w = canvas.width;
@@ -77,6 +83,7 @@ export function MistField() {
     raf = requestAnimationFrame(draw);
     return () => {
       cancelAnimationFrame(raf);
+      unsubPulse();
       window.removeEventListener("resize", resize);
       window.removeEventListener("pointermove", onMove);
     };

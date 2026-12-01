@@ -17,6 +17,7 @@ import { beatsInRange, beatInBar, countInClicks, offsetForDownbeatAt } from "/tm
 import { assemblePasses } from "/tmp/covers-ui-core-dist/lib/takeAssembly.js";
 import { buildRawAudioConstraints, detectActiveInputEffects } from "/tmp/covers-ui-core-dist/lib/rawAudio.js";
 import { renderPracticeChannels, timeStretchWsola } from "/tmp/covers-ui-core-dist/lib/dspStretch.js";
+import { analyzeMonoClient, DEMO_CLIP_MAX_SEC } from "/tmp/covers-ui-core-dist/lib/clientAnalyzer.js";
 
 test("formatDriverBadge highlights 4SIO/ASIO4ALL when active without conflicts", () => {
   const probe = {
@@ -349,4 +350,30 @@ test("renderPracticeChannels changes speed and transposes pitch independently", 
   assert.equal(upTwo.length, sr);
   const est = detectPitchYin(upTwo.subarray(4096, 4096 + 2048), sr);
   assert.ok(est && Math.abs(est.freqHz - 493.88) < 12, `expected ~494 Hz (B4), got ${est?.freqHz}`);
+});
+
+test("analyzeMonoClient extracts real chords and trims clips longer than DEMO_CLIP_MAX_SEC", async () => {
+  const sr = 11025;
+  // 2 s de Am (A3=220, C4=261.63, E4=329.63) + 2 s de G (G3=196, B3=246.94, D4=293.66)
+  const total = sr * 4;
+  const audio = new Float32Array(total);
+  for (let i = 0; i < total; i += 1) {
+    const t = i / sr;
+    const freqs = t < 2 ? [220, 261.63, 329.63] : [196, 246.94, 293.66];
+    let v = 0;
+    for (const f of freqs) v += Math.sin(2 * Math.PI * f * t) / freqs.length;
+    audio[i] = v * 0.6;
+  }
+  const stages = [];
+  const res = await analyzeMonoClient(audio, sr, (stage, p) => stages.push([stage, p]));
+  assert.equal(res.wasClipped, false);
+  assert.ok(stages.length >= 4, "emits progress updates");
+  assert.ok(res.chords.some((c) => c.chord.startsWith("Am")), `expected Am in ${JSON.stringify(res.chords)}`);
+  assert.ok(res.chords.some((c) => c.chord === "G" || c.chord === "G7"), `expected G in ${JSON.stringify(res.chords)}`);
+
+  // Verifica que canciones > DEMO_CLIP_MAX_SEC se recortan automáticamente
+  const longSig = new Float32Array(sr * (DEMO_CLIP_MAX_SEC + 5));
+  const clipped = await analyzeMonoClient(longSig, sr);
+  assert.equal(clipped.wasClipped, true);
+  assert.equal(Math.round(clipped.durationSec), DEMO_CLIP_MAX_SEC);
 });

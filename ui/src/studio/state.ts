@@ -121,6 +121,9 @@ export const state = {
 
   // Canción
   analyzing: false,
+  analyzeStage: "",
+  analyzeProgress: 0,
+  clipInfo: null as { wasClipped: boolean; clipSec: number; originalSec: number } | null,
   trackHash: "",
   trackName: "",
   analysis: null as TrackAnalysis | null,

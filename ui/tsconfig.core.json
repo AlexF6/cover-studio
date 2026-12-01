@@ -18,6 +18,7 @@
     "src/lib/wavEncode.ts",
     "src/lib/takeAssembly.ts",
     "src/lib/rawAudio.ts",
-    "src/lib/dspStretch.ts"
+    "src/lib/dspStretch.ts",
+    "src/lib/clientAnalyzer.ts"
   ]
 }
