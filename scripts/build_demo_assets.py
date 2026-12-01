@@ -51,6 +51,11 @@ def main() -> None:
 
         deep_path = demo_dir / "deep.json"
         deep_path.write_text(json.dumps(res, ensure_ascii=False), encoding="utf-8")
+        analysis_path = demo_dir / "analysis.json"
+        if analysis_path.exists():
+            a = json.loads(analysis_path.read_text(encoding="utf-8"))
+            a["hasDeep"] = True
+            analysis_path.write_text(json.dumps(a, ensure_ascii=False), encoding="utf-8")
         print(f"Listo: {deep_path}")
 
 

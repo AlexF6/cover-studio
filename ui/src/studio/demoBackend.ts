@@ -54,20 +54,21 @@ export async function loadDemoBundle(): Promise<{
   analysis: TrackAnalysis;
   deep: DeepAnalysis | null;
 }> {
-  const [audioResp, analysisResp, deepResp] = await Promise.all([
+  const [audioResp, analysisResp] = await Promise.all([
     fetch(assetUrl("demo/expo.mp3")),
     fetch(assetUrl("demo/analysis.json")),
-    fetch(assetUrl("demo/deep.json")).catch(() => null),
   ]);
   if (!audioResp.ok) throw new Error(`No se encontró demo/expo.mp3 (HTTP ${audioResp.status})`);
   if (!analysisResp.ok) throw new Error(`No se encontró demo/analysis.json (HTTP ${analysisResp.status})`);
 
   const bytes = await audioResp.arrayBuffer();
-  const analysis = (await analysisResp.json()) as TrackAnalysis;
+  const rawAnalysis = (await analysisResp.json()) as TrackAnalysis & { hasDeep?: boolean };
+  const analysis: TrackAnalysis = rawAnalysis;
   let deep: DeepAnalysis | null = null;
-  if (deepResp && deepResp.ok) {
+  if (rawAnalysis.hasDeep) {
     try {
-      deep = (await deepResp.json()) as DeepAnalysis;
+      const deepResp = await fetch(assetUrl("demo/deep.json"));
+      if (deepResp.ok) deep = (await deepResp.json()) as DeepAnalysis;
     } catch {
       deep = null;
     }
