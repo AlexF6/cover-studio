@@ -126,7 +126,7 @@ export function App() {
                 else goToScreen("play");
               }}
             >
-              {xpStep > 0 ? "BACK" : "SKIP → STAGE"}
+              {xpStep > 0 ? "← VOLVER" : "IR AL ATRIL →"}
             </button>
           ) : (
             <nav className="xp-mode-pill" aria-label="Modo">

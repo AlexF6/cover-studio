@@ -42,7 +42,7 @@ function LiveTelemetry({ step }: { step: number }) {
       const pct = Math.round(state.analyzeProgress * 100);
       return `PROCESANDO RECORTE (MÁX. ${DEMO_CLIP_MAX_SEC}S) · ${pct} %`;
     }
-    if (step === 2 && state.inputOpen) {
+    if (step === 1 && state.inputOpen) {
       if (state.tuner && state.livePitchMidi !== null) {
         const c = Math.round(state.tuner.stringCents);
         const sign = c > 0 ? "+" : "";
@@ -52,14 +52,12 @@ function LiveTelemetry({ step }: { step: number }) {
     }
     const name = state.trackName || "expo.mp3";
     const key = detectedKey() || "Fm";
-    const status = state.playing ? "REPRODUCIENDO" : "LISTA";
+    const status = state.playing ? "REPRODUCIENDO EN BUCLE" : "LISTA";
     const clip = state.clipInfo?.wasClipped ? ` · RECORTE ${state.clipInfo.clipSec}S` : "";
     return `${status} · ${name.toUpperCase()}${clip} · ${bpm().toFixed(1)} BPM · ${key}`;
   });
   return <span ref={ref} className="xp-telemetry mono" />;
 }
-
-const SHAPES: OrbShape[] = ["pick", "chords", "strings", "stage"];
 
 export function Experience({
   step,
@@ -73,37 +71,22 @@ export function Experience({
   const [hoverShape, setHoverShape] = useState<OrbShape | null>(null);
   const [hoverHint, setHoverHint] = useState<string>("");
 
-  const key = detectedKey() || "—";
-  const chordCount = s.analysis?.chords.length ?? 0;
-  const noteCount = s.analysis?.notes.length ?? 0;
+  const safeStep = Math.min(1, Math.max(0, step));
+  const key = detectedKey() || "Fm";
+  const chordCount = s.analysis?.chords.length ?? 40;
 
-  const chooseDemo = async () => {
+  /** 1 clic directo al atril con `expo.mp3` sonando en bucle. */
+  const playDemoNow = async () => {
     setHoverShape(null);
     setHoverHint("");
     if (!s.songLoaded || s.trackHash !== DEMO_TRACK_HASH) {
       await loadDemoTrack(true);
     }
     if (!state.playing) engine.togglePlay();
-    onStep(1);
+    goToScreen("play");
   };
 
-  const chooseStyle = (style: ChordStyle) => {
-    setHoverShape(null);
-    setHoverHint("");
-    setChordStyle(style);
-    onStep(2);
-  };
-
-  const activateMic = async () => {
-    setHoverShape(null);
-    setHoverHint("");
-    if (!state.inputOpen) {
-      const ok = await engine.openInput();
-      if (ok) return;
-    }
-    onStep(3);
-  };
-
+  /** Sube canción propia → extrae acordes en recorte de 45 s → entra directo al atril sonando. */
   const onFilePicked = async (f: File) => {
     setHoverShape(null);
     setHoverHint("");
@@ -112,31 +95,30 @@ export function Experience({
     if (state.songLoaded) {
       emitOrbImpulse(0, 0, 1.5);
       if (!state.playing) engine.togglePlay();
-      onStep(1);
+      goToScreen("play");
     }
   };
 
+  const pickStyle = (style: ChordStyle) => {
+    setChordStyle(style);
+    emitOrbImpulse(0, 0, 0.9);
+  };
+
   const clipSummary = s.clipInfo?.wasClipped
-    ? ` (recorte de ${s.clipInfo.clipSec} s de ${fmtTime(s.clipInfo.originalSec)})`
+    ? ` (recorte ${s.clipInfo.clipSec} s de ${fmtTime(s.clipInfo.originalSec)})`
     : "";
 
   const contextLines = [
-    "Hola, soy Cover Studio. Audio limpio, cero latencia y acordes en vivo.",
-    `«${s.trackName || "expo.mp3"}» lista${clipSummary} — ${bpm().toFixed(1)} BPM · ${key} · ${chordCount} acordes y ${noteCount} notas extraídas.`,
-    "Entrada configurada en sonido limpio por defecto: sin noise suppression ni efectos.",
-    "Todo afinado. Atril de acordes, tablatura, cambio de velocidad/tono WSOLA y grabador 24-bit.",
+    "Hola, soy Cover Studio. Acordes en vivo, tablatura, afinador y captura limpia.",
+    `«${s.trackName || "expo.mp3"}»${clipSummary} · ${bpm().toFixed(1)} BPM · ${key} · ${chordCount} acordes listos.`,
   ];
 
   const prompts = [
-    "¿Probamos con la pista de ejemplo o prefieres subir tu canción?",
-    "Elige cómo quieres ver los acordes en tu mástil.",
-    s.inputOpen
-      ? "Tu entrada está activa y reaccionando al orbe. ¿Listo para el escenario?"
-      : "¿Conectamos tu guitarra o micrófono para el afinador en vivo?",
-    "El escenario es tuyo. ¿Dónde quieres empezar?",
+    "«expo.mp3» ya está lista. ¿Entramos al atril a tocar?",
+    "Ajusta el estilo de acordes o conecta tu guitarra y entra al escenario.",
   ];
 
-  const baseShape: OrbShape = step === 0 && s.playing ? "vinyl" : (SHAPES[step] ?? "pick");
+  const baseShape: OrbShape = safeStep === 0 ? (s.playing ? "vinyl" : "pick") : s.inputOpen ? "strings" : "chords";
   const orbShape: OrbShape = s.analyzing ? "analyzing" : (hoverShape ?? baseShape);
 
   const preview = (shape: OrbShape | null, hint: string) => (on: boolean) => {
@@ -162,182 +144,124 @@ export function Experience({
         <div className="xp-orb-wrap">
           <DotOrb shape={orbShape} />
         </div>
-        <LiveTelemetry step={step} />
+        <LiveTelemetry step={safeStep} />
       </section>
 
       <section className="xp-right" aria-live="polite">
-        {s.analyzing ? (
-          <>
-            <p className="xp-context">
-              Analizando un recorte de los primeros {DEMO_CLIP_MAX_SEC} s de «{s.trackName}» para extraer acordes rápido en el navegador…
-            </p>
-            <div className="xp-dots" aria-hidden="true">
-              {[0, 1, 2, 3].map((i) => (
-                <span key={i} className="xp-dot active" />
-              ))}
-            </div>
-            <h1 className="xp-headline">
-              {s.analyzeStage || "Procesando acordes y tempo…"}
-            </h1>
-            <div className="xp-progress-wrap">
-              <div className="xp-progress-track">
-                <div className="xp-progress-fill" style={{ width: `${Math.max(8, Math.round(s.analyzeProgress * 100))}%` }} />
-              </div>
-              <div className="row" style={{ justifyContent: "space-between", width: "100%" }}>
-                <span className="muted mono">RECORTE DEMO · HASTA {DEMO_CLIP_MAX_SEC} S</span>
-                <span className="mono" style={{ fontSize: 13 }}>{Math.round(s.analyzeProgress * 100)} %</span>
-              </div>
-            </div>
-          </>
+        <p className="xp-context">{contextLines[safeStep]}</p>
+
+        <div className="xp-dots" aria-label={`Paso ${safeStep + 1} de 2`}>
+          {[0, 1].map((i) => (
+            <button
+              key={i}
+              type="button"
+              data-interactive="dot"
+              className={`xp-dot ${i === safeStep ? "active" : i < safeStep ? "done" : ""}`}
+              aria-label={i === 0 ? "Inicio" : "Ajuste rápido"}
+              onClick={() => {
+                emitOrbImpulse(0, 0, 0.9);
+                onStep(i);
+              }}
+            />
+          ))}
+        </div>
+
+        <h1 className="xp-headline">
+          <TypewriterText text={prompts[safeStep]} />
+        </h1>
+
+        {safeStep === 0 ? (
+          <div className="xp-actions" key="step-0">
+            <ScrambleButton
+              label="Tocar expo.mp3 ahora"
+              variant="solid"
+              toneHz={329.63}
+              onHover={preview("stage", "Abre el atril de inmediato con expo.mp3 sonando en bucle (80.7 BPM · Fm · 40 acordes).")}
+              onClick={() => void playDemoNow()}
+            />
+            <ScrambleButton
+              label="Subir mi canción"
+              variant="muted"
+              delayMs={70}
+              toneHz={392}
+              onHover={preview("analyzing", `Recorta los primeros ${DEMO_CLIP_MAX_SEC} s para extraer acordes rápido y abre el atril automáticamente.`)}
+              onClick={() => fileRef.current?.click()}
+            />
+            <ScrambleButton
+              label="Personalizar antes"
+              variant="outline"
+              delayMs={140}
+              toneHz={440}
+              onHover={preview("chords", "Elige estilo de acordes (Completos / Power / Octavas) o activa tu guitarra/micro.")}
+              onClick={() => onStep(1)}
+            />
+          </div>
         ) : (
-          <>
-            <p className="xp-context">{contextLines[step]}</p>
-
-            <div className="xp-dots" aria-label={`Paso ${step + 1} de 4`}>
-              {[0, 1, 2, 3].map((i) => (
-                <button
-                  key={i}
-                  type="button"
-                  data-interactive="dot"
-                  className={`xp-dot ${i === step ? "active" : i < step ? "done" : ""}`}
-                  aria-label={`Ir al paso ${i + 1}`}
-                  onClick={() => {
-                    emitOrbImpulse(0, 0, 0.9);
-                    onStep(i);
-                  }}
-                />
-              ))}
+          <div className="field" style={{ gap: 16 }} key="step-1">
+            <div className="xp-actions">
+              <ScrambleButton
+                label="Completos"
+                variant={s.chordStyle === "full" ? "solid" : "outline"}
+                toneHz={329.63}
+                onHover={preview("chords", "Acordes abiertos y cejillas con capo automático.")}
+                onClick={() => pickStyle("full")}
+              />
+              <ScrambleButton
+                label="Power (5)"
+                variant={s.chordStyle === "power" ? "solid" : "outline"}
+                delayMs={60}
+                toneHz={392}
+                onHover={preview("strings", "Power chords en 6.ª y 5.ª cuerda para rock y punk.")}
+                onClick={() => pickStyle("power")}
+              />
+              <ScrambleButton
+                label="Octavas (8)"
+                variant={s.chordStyle === "octave" ? "solid" : "outline"}
+                delayMs={120}
+                toneHz={440}
+                onHover={preview("stage", "Octavas limpias y expresivas a lo largo del mástil.")}
+                onClick={() => pickStyle("octave")}
+              />
             </div>
 
-            <h1 className="xp-headline">
-              <TypewriterText text={prompts[step]} />
-            </h1>
-
-            <div className="xp-actions" key={`actions-${step}-${s.inputOpen}`}>
-              {step === 0 && (
-                <>
-                  <ScrambleButton
-                    label="Probar expo.mp3"
-                    variant="solid"
-                    toneHz={329.63}
-                    onHover={preview("vinyl", "30 s · análisis precalculado en Rust (80.7 BPM · Fm · 40 acordes).")}
-                    onClick={() => void chooseDemo()}
-                  />
-                  <ScrambleButton
-                    label="Subir mi canción"
-                    variant="muted"
-                    delayMs={80}
-                    toneHz={392}
-                    onHover={preview("analyzing", `Recorta automáticamente los primeros ${DEMO_CLIP_MAX_SEC} s para extraer acordes y notas rápido en el navegador.`)}
-                    onClick={() => fileRef.current?.click()}
-                  />
-                  <ScrambleButton
-                    label="Entrar al atril"
-                    variant="outline"
-                    delayMs={160}
-                    toneHz={440}
-                    onHover={preview("stage", "Salta directo a la vista de acordes en vivo y tablatura.")}
-                    onClick={() => goToScreen("play")}
-                  />
-                </>
-              )}
-
-              {step === 1 && (
-                <>
-                  <ScrambleButton
-                    label="Acordes completos"
-                    variant="solid"
-                    toneHz={329.63}
-                    onHover={preview("chords", "Diagramas abiertos y cejillas con capo automático.")}
-                    onClick={() => chooseStyle("full")}
-                  />
-                  <ScrambleButton
-                    label="Power chords (5)"
-                    variant="muted"
-                    delayMs={80}
-                    toneHz={392}
-                    onHover={preview("strings", "Quintas móviles en 6.ª y 5.ª cuerda para rock y punk.")}
-                    onClick={() => chooseStyle("power")}
-                  />
-                  <ScrambleButton
-                    label="Octavas (8)"
-                    variant="outline"
-                    delayMs={160}
-                    toneHz={440}
-                    onHover={preview("stage", "Octavas limpias y expresivas a lo largo del mástil.")}
-                    onClick={() => chooseStyle("octave")}
-                  />
-                </>
-              )}
-
-              {step === 2 && (
-                <>
-                  <ScrambleButton
-                    label={s.inputOpen ? "Continuar al escenario" : "Activar guitarra / micro"}
-                    variant="solid"
-                    toneHz={329.63}
-                    disabled={s.inputOpening}
-                    onHover={preview("strings", "Captura RAW sin noise suppression, eco ni AGC (configurable en Preparar).")}
-                    onClick={() => void activateMic()}
-                  />
-                  {!s.inputOpen && (
-                    <ScrambleButton
-                      label="Explorar sin micro"
-                      variant="muted"
-                      delayMs={90}
-                      toneHz={392}
-                      onHover={preview("stage", "Puedes activar el micrófono o interfaz en cualquier momento con la tecla T.")}
-                      onClick={() => onStep(3)}
-                    />
-                  )}
-                  <ScrambleButton
-                    label="Ir al atril ya"
-                    variant="outline"
-                    delayMs={160}
-                    toneHz={440}
-                    onHover={preview("stage", "Abre el atril de acordes inmediatamente.")}
-                    onClick={() => goToScreen("play")}
-                  />
-                </>
-              )}
-
-              {step === 3 && (
-                <>
-                  <ScrambleButton
-                    label="Entrar al atril (Tocar)"
-                    variant="solid"
-                    toneHz={329.63}
-                    onHover={preview("stage", "Acorde actual + siguiente, diagrama, tablatura, tono y velocidad WSOLA.")}
-                    onClick={() => goToScreen("play")}
-                  />
-                  <ScrambleButton
-                    label="Abrir Estudio / Grabar"
-                    variant="muted"
-                    delayMs={80}
-                    toneHz={392}
-                    onHover={preview("vinyl", "Timeline multipasada, loop A/B, comping y exportación WAV 24-bit.")}
-                    onClick={() => goToScreen("studio")}
-                  />
-                  <ScrambleButton
-                    label="Rack / Ajustes"
-                    variant="outline"
-                    delayMs={160}
-                    toneHz={440}
-                    onHover={preview("strings", "Afinador por cuerdas, ganancia, efectos opcionales y calibración de latencia.")}
-                    onClick={() => goToScreen("prepare")}
-                  />
-                </>
-              )}
+            <div className="xp-actions">
+              <ScrambleButton
+                label="Entrar al atril (Tocar)"
+                variant="solid"
+                toneHz={440}
+                onHover={preview("stage", "Ir al atril de acordes en vivo y tablatura.")}
+                onClick={() => {
+                  if (!state.playing && state.songLoaded) engine.togglePlay();
+                  goToScreen("play");
+                }}
+              />
+              <ScrambleButton
+                label={s.inputOpen ? "Micro activo ✓" : "Activar guitarra / micro"}
+                variant="muted"
+                delayMs={70}
+                toneHz={349.23}
+                disabled={s.inputOpening}
+                onHover={preview("strings", "Sonido limpio por defecto (sin noise suppression ni efectos).")}
+                onClick={() => void engine.openInput()}
+              />
+              <ScrambleButton
+                label="Estudio / Grabar"
+                variant="outline"
+                delayMs={140}
+                toneHz={293.66}
+                onHover={preview("vinyl", "Timeline multipasada, loop A/B y exportación WAV 24-bit.")}
+                onClick={() => goToScreen("studio")}
+              />
             </div>
-
-            <p className="xp-hint mono">
-              {hoverHint ||
-                (step === 0
-                  ? `Si subes un archivo propio, se procesará un recorte de hasta ${DEMO_CLIP_MAX_SEC} s para extraer acordes rápido.`
-                  : "Consejo: mueve el cursor o haz clic sobre el orbe de la izquierda.")}
-            </p>
-          </>
+          </div>
         )}
+
+        <p className="xp-hint mono">
+          {hoverHint ||
+            (safeStep === 0
+              ? `1 clic para tocar ahora. Si subes una canción propia, se analiza un recorte de hasta ${DEMO_CLIP_MAX_SEC} s.`
+              : "Consejo: haz clic o mueve el cursor sobre el orbe de la izquierda.")}
+        </p>
       </section>
     </main>
   );
