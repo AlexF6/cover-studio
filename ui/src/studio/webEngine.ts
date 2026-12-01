@@ -190,7 +190,8 @@ export function startPlayback(songOffset: number, opts: { when?: number; keepSeg
       src.start(when, bufOffset);
       src.onended = () => {
         if (token === playToken && state.playing && !state.loopEnabled && !state.recording) {
-          stopTransport(dur > 0 ? dur : null);
+          // Respaldo de bucle continuo si el planificador aún no encoló la siguiente vuelta
+          startPlayback(0, { keepSegments: false });
         }
       };
       scheduledNodes.push(src);
@@ -217,6 +218,8 @@ export function startPlayback(songOffset: number, opts: { when?: number; keepSeg
   if (!opts.keepSegments) {
     state.segments = [];
     metroScheduledUntil = when;
+  } else if (!state.recording && state.segments.length > 2) {
+    state.segments = state.segments.slice(-2);
   }
   state.segments.push({ ctxStart: when, songStart: offset });
   state.playing = true;
@@ -314,11 +317,19 @@ function schedulerTick(): void {
   const last = state.segments[state.segments.length - 1];
   if (!last) return;
 
-  // 1) Vuelta de loop programada en el instante exacto de B
+  // 1) Vuelta de loop programada al sample: sección A→B si está activa, o bucle continuo de toda la canción
   if (state.loopEnabled && hasValidLoop() && last.songStart < state.loopEndSec) {
     const loopEndCtx = last.ctxStart + (state.loopEndSec - last.songStart) / state.speed;
     if (loopEndCtx <= horizon) {
       startPlayback(state.loopStartSec, { when: loopEndCtx, keepSegments: true });
+    }
+  } else if (!state.recording) {
+    const dur = songDurationSec();
+    if (dur > 0.5 && last.songStart < dur) {
+      const songEndCtx = last.ctxStart + (dur - last.songStart) / state.speed;
+      if (songEndCtx <= horizon) {
+        startPlayback(0, { when: songEndCtx, keepSegments: true });
+      }
     }
   }
 

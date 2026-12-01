@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DiagnosticsModal, HelpModal, ToastView } from "./components/common.js";
 import { CursorAura } from "./components/CursorAura.js";
 import { ExperienceMenu } from "./components/ExperienceMenu.js";
@@ -12,7 +12,7 @@ import { initBackend, isStaticDemo, isTauri } from "./studio/api.js";
 import { engine, selectEngine } from "./studio/engine.js";
 import { startFrameLoop, useStudio } from "./studio/hooks.js";
 import { emitOrbImpulse, playClickPulse, playHoverTick } from "./studio/uxFx.js";
-import { state, update, type Screen } from "./studio/state.js";
+import { savePrefs, state, update, type Screen } from "./studio/state.js";
 
 const SCREENS: Array<{ id: Screen; label: string }> = [
   { id: "experience", label: "Inicio" },
@@ -25,6 +25,24 @@ export function App() {
   const s = useStudio();
   const [xpStep, setXpStep] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
+  const lastVolRef = useRef(0.8);
+
+  const setVolume = (v: number) => {
+    const clamped = Math.max(0, Math.min(1.2, v));
+    if (clamped > 0.01) lastVolRef.current = clamped;
+    update(() => engine.setBackingVolume(clamped));
+  };
+
+  const toggleMute = () => {
+    playClickPulse(311.13);
+    if (state.backingVolume > 0.01) {
+      lastVolRef.current = state.backingVolume;
+      setVolume(0);
+    } else {
+      setVolume(lastVolRef.current || 0.8);
+    }
+    savePrefs();
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -157,25 +175,62 @@ export function App() {
             )}
           </button>
 
-          <button
-            type="button"
-            className={`xp-circle xp-circle--dark ${s.playing ? "playing" : ""}`}
-            aria-label={s.playing ? "Pausar audio" : "Reproducir pista"}
-            title={s.playing ? "Pausar reproducción (Espacio)" : "Reproducir pista (Espacio)"}
-            onPointerEnter={() => playHoverTick(700)}
-            onClick={() => {
-              emitOrbImpulse(0, 0, 1.2);
-              engine.togglePlay();
-            }}
-          >
-            <span className="xp-eq" aria-hidden="true">
-              <i />
-              <i />
-              <i />
-              <i />
-              <i />
-            </span>
-          </button>
+          <div className="xp-audio-row">
+            <div className="xp-vol-pill" data-interactive="volume">
+              <button
+                type="button"
+                className="xp-vol-btn"
+                aria-label={s.backingVolume <= 0.01 ? "Activar volumen" : "Silenciar"}
+                title={s.backingVolume <= 0.01 ? "Activar volumen" : "Silenciar"}
+                onClick={toggleMute}
+              >
+                {s.backingVolume <= 0.01 ? (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M11 5L6 9H2v6h4l5 4V5z" />
+                    <path d="M22 9l-6 6M16 9l6 6" />
+                  </svg>
+                ) : (
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M11 5L6 9H2v6h4l5 4V5z" />
+                    <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+                    {s.backingVolume > 0.55 && <path d="M19 5.5a9.5 9.5 0 0 1 0 13" />}
+                  </svg>
+                )}
+              </button>
+              <input
+                type="range"
+                className="xp-vol-slider"
+                min={0}
+                max={1.2}
+                step={0.01}
+                value={s.backingVolume}
+                aria-label="Volumen de la canción"
+                onChange={(e) => setVolume(Number(e.target.value))}
+                onPointerUp={savePrefs}
+              />
+              <span className="xp-vol-pct mono">{Math.round(s.backingVolume * 100)}%</span>
+            </div>
+
+            <button
+              type="button"
+              className={`xp-circle xp-circle--dark ${s.playing ? "playing" : ""}`}
+              aria-label={s.playing ? "Pausar audio" : "Reproducir pista"}
+              title={s.playing ? "Pausar reproducción (Espacio · bucle activo)" : "Reproducir pista en bucle (Espacio)"}
+              onPointerEnter={() => playHoverTick(700)}
+              onClick={() => {
+                emitOrbImpulse(0, 0, 1.2);
+                engine.togglePlay();
+              }}
+            >
+              <span className="xp-eq" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+                <i />
+                <i />
+              </span>
+            </button>
+          </div>
         </div>
       </header>
 
