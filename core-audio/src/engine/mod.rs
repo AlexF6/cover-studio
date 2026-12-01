@@ -13,3 +13,5 @@ pub mod wavio;
 
 #[cfg(feature = "native-engine")]
 pub mod native;
+#[cfg(all(feature = "native-engine", target_os = "windows"))]
+mod wasapi_raw;

@@ -15,6 +15,7 @@ import { detectPitchYin, PitchSmoother, tunerReading } from "/tmp/covers-ui-core
 import { encodeWav, computePeaks } from "/tmp/covers-ui-core-dist/lib/wavEncode.js";
 import { beatsInRange, beatInBar, countInClicks, offsetForDownbeatAt } from "/tmp/covers-ui-core-dist/lib/beatGrid.js";
 import { assemblePasses } from "/tmp/covers-ui-core-dist/lib/takeAssembly.js";
+import { buildRawAudioConstraints, detectActiveInputEffects } from "/tmp/covers-ui-core-dist/lib/rawAudio.js";
 
 test("formatDriverBadge highlights 4SIO/ASIO4ALL when active without conflicts", () => {
   const probe = {
@@ -285,4 +286,52 @@ test("chordIndexAt and nextChordChange follow the song", () => {
   assert.equal(chordIndexAt(chords, 7), -1);
   assert.equal(nextChordChange(chords, 0.5).chord, "F");
   assert.equal(nextChordChange(chords, 5), null);
+});
+
+test("buildRawAudioConstraints disables all default input effects and supports optional enabling", () => {
+  const strict = buildRawAudioConstraints({ deviceId: "mic-1", strict: true });
+  assert.deepEqual(strict.echoCancellation, { exact: false });
+  assert.deepEqual(strict.noiseSuppression, { exact: false });
+  assert.deepEqual(strict.autoGainControl, { exact: false });
+  assert.equal(strict.voiceIsolation, false);
+  assert.equal(strict.googHighpassFilter, false);
+  assert.equal(strict.googNoiseSuppression, false);
+  assert.deepEqual(strict.deviceId, { exact: "mic-1" });
+
+  const relaxed = buildRawAudioConstraints({ strict: false });
+  assert.equal(relaxed.echoCancellation, false);
+  assert.equal(relaxed.noiseSuppression, false);
+  assert.equal(relaxed.autoGainControl, false);
+  assert.equal(relaxed.deviceId, undefined);
+
+  const customEffects = {
+    enabled: true,
+    noiseSuppression: true,
+    echoCancellation: false,
+    autoGainControl: false,
+    voiceIsolation: true,
+  };
+  const withFx = buildRawAudioConstraints({ strict: true, effects: customEffects });
+  assert.equal(withFx.noiseSuppression, true);
+  assert.equal(withFx.googNoiseSuppression, true);
+  assert.deepEqual(withFx.echoCancellation, { exact: false });
+  assert.deepEqual(withFx.autoGainControl, { exact: false });
+  assert.equal(withFx.voiceIsolation, true);
+
+  assert.deepEqual(
+    detectActiveInputEffects({ noiseSuppression: false, echoCancellation: false, autoGainControl: false, voiceIsolation: false }),
+    []
+  );
+  assert.deepEqual(
+    detectActiveInputEffects({ noiseSuppression: true, echoCancellation: false, autoGainControl: true, voiceIsolation: true }),
+    ["supresión de ruido", "control automático de ganancia (AGC)", "aislamiento de voz"]
+  );
+  // No avisa sobre efectos que el usuario activó explícitamente
+  assert.deepEqual(
+    detectActiveInputEffects(
+      { noiseSuppression: true, echoCancellation: false, autoGainControl: true, voiceIsolation: true },
+      customEffects
+    ),
+    ["control automático de ganancia (AGC)"]
+  );
 });

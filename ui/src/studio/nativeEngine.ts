@@ -232,7 +232,12 @@ async function openInput(): Promise<boolean> {
   ui.render();
   try {
     info = await invoke<EngineInfo>("engine_open", {
-      req: { host: effectiveHost(), input: state.inputDeviceId || null, output: state.outputDeviceId || null },
+      req: {
+        host: effectiveHost(),
+        input: state.inputDeviceId || null,
+        output: state.outputDeviceId || null,
+        rawInput: !state.inputEffectsEnabled,
+      },
     });
     state.engineHostName = info.host;
     state.engineInputName = info.input ?? "";

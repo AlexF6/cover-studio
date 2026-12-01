@@ -33,12 +33,18 @@ pub struct DeviceListDto {
     outputs: Vec<DeviceDto>,
 }
 
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenDto {
     host: Option<String>,
     input: Option<String>,
     output: Option<String>,
+    #[serde(default = "default_true")]
+    raw_input: bool,
 }
 
 #[derive(Serialize)]
@@ -213,7 +219,12 @@ pub async fn engine_list_devices(state: State<'_, EngineState>, host: Option<Str
 pub async fn engine_open(state: State<'_, EngineState>, req: OpenDto) -> Result<EngineInfoDto, String> {
     let eng = state.0.clone();
     blocking(move || {
-        let info = eng.open(OpenRequest { host: req.host, input: req.input, output: req.output })?;
+        let info = eng.open(OpenRequest {
+            host: req.host,
+            input: req.input,
+            output: req.output,
+            raw_input: req.raw_input,
+        })?;
         Ok(EngineInfoDto {
             host: info.host,
             input: info.input,

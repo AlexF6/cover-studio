@@ -1,5 +1,11 @@
 import { beatLengthSec, beatsInRange, countInClicks } from "../lib/beatGrid.js";
 import { detectPitchYin, freqToMidi, PitchSmoother, tunerReading } from "../lib/pitchDetect.js";
+import {
+  buildRawAudioConstraints,
+  detectActiveInputEffects,
+  type InputEffectsConfig,
+  type RawAudioTrackSettings,
+} from "../lib/rawAudio.js";
 import { assemblePasses, type CapturedChunk } from "../lib/takeAssembly.js";
 import { computePeaks, encodeWav, peakAbs } from "../lib/wavEncode.js";
 import { fetchPracticeAudio } from "./api.js";
@@ -481,30 +487,62 @@ export async function openInput(): Promise<boolean> {
       workletLoaded = true;
     }
     if (gen !== openGeneration) return false;
-    // Sin cancelación de eco / supresión de ruido / AGC: destruyen el tono y la dinámica de la guitarra
-    const constraints: MediaTrackConstraints = {
-      echoCancellation: false,
-      noiseSuppression: false,
-      autoGainControl: false,
-      channelCount: { ideal: 2 },
+    const wantedEffects: InputEffectsConfig = {
+      enabled: state.inputEffectsEnabled,
+      noiseSuppression: state.fxNoiseSuppression,
+      echoCancellation: state.fxEchoCancellation,
+      autoGainControl: state.fxAutoGainControl,
+      voiceIsolation: state.fxVoiceIsolation,
     };
-    if (state.inputDeviceId) constraints.deviceId = { exact: state.inputDeviceId };
+    // Captura limpia por defecto (sin eco, supresión de ruido, AGC ni aislamiento de voz), o según las opciones elegidas
+    const requestStream = async (deviceId: string): Promise<MediaStream> => {
+      try {
+        return await navigator.mediaDevices.getUserMedia({
+          audio: buildRawAudioConstraints({ deviceId: deviceId || undefined, strict: true, effects: wantedEffects }),
+        });
+      } catch (err) {
+        const name = (err as { name?: string } | null)?.name;
+        if (name === "NotAllowedError" || name === "SecurityError") throw err;
+        return navigator.mediaDevices.getUserMedia({
+          audio: buildRawAudioConstraints({ deviceId: deviceId || undefined, strict: false, effects: wantedEffects }),
+        });
+      }
+    };
     let stream: MediaStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: constraints });
+      stream = await requestStream(state.inputDeviceId);
     } catch (err) {
-      if (!state.inputDeviceId) throw err;
+      const name = (err as { name?: string } | null)?.name;
+      if (!state.inputDeviceId || name === "NotAllowedError" || name === "SecurityError") throw err;
       // El dispositivo guardado ya no existe: probar con el predeterminado
-      delete constraints.deviceId;
       state.inputDeviceId = "";
-      stream = await navigator.mediaDevices.getUserMedia({ audio: constraints });
+      stream = await requestStream("");
     }
     if (gen !== openGeneration) {
       stream.getTracks().forEach((t) => t.stop());
       return false;
     }
     const track = stream.getAudioTracks()[0];
-    const settings = track.getSettings() as MediaTrackSettings & { latency?: number };
+    let settings = track.getSettings() as RawAudioTrackSettings;
+    if (detectActiveInputEffects(settings, wantedEffects).length > 0 && typeof track.applyConstraints === "function") {
+      try {
+        await track.applyConstraints(buildRawAudioConstraints({ strict: false, effects: wantedEffects }));
+        settings = track.getSettings() as RawAudioTrackSettings;
+      } catch {
+        // El navegador o SO no permitió desactivar algún efecto dinámicamente
+      }
+      if (gen !== openGeneration) {
+        stream.getTracks().forEach((t) => t.stop());
+        return false;
+      }
+    }
+    const activeEffects = detectActiveInputEffects(settings, wantedEffects);
+    if (activeEffects.length > 0) {
+      ui.toast(
+        `El sistema mantiene activos efectos de entrada (${activeEffects.join(", ")}). Desactiva las «Mejoras de audio» en Windows o usa el motor Nativo (ASIO / WASAPI).`,
+        "warn"
+      );
+    }
     state.inputChannels = Math.max(1, Math.min(2, settings.channelCount ?? 1));
     state.inputSampleRate = c.sampleRate;
     state.inputLatencyMs = Math.round((settings.latency ?? 0.01) * 1000 * 10) / 10;

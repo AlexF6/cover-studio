@@ -45,11 +45,19 @@ pub struct DeviceList {
     pub outputs: Vec<DeviceDesc>,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct OpenRequest {
     pub host: Option<String>,
     pub input: Option<String>,
     pub output: Option<String>,
+    /// `true` solicita WASAPI RAW (`AUDCLNT_STREAMOPTIONS_RAW`) para sonido limpio sin efectos APO.
+    pub raw_input: bool,
+}
+
+impl Default for OpenRequest {
+    fn default() -> Self {
+        Self { host: None, input: None, output: None, raw_input: true }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -351,8 +359,24 @@ impl Drop for NativeEngine {
 
 // ——— Hilo anfitrión ———————————————————————————————————————————————————————
 
+enum InputStream {
+    Cpal(cpal::Stream),
+    #[cfg(target_os = "windows")]
+    WasapiRaw(super::wasapi_raw::WasapiRawInput),
+}
+
+impl InputStream {
+    fn play(&self) -> Result<(), String> {
+        match self {
+            Self::Cpal(s) => s.play().map_err(|e| format!("No se pudo iniciar la entrada: {}", e)),
+            #[cfg(target_os = "windows")]
+            Self::WasapiRaw(s) => s.play().map_err(|e| format!("No se pudo iniciar la entrada: {}", e)),
+        }
+    }
+}
+
 struct Streams {
-    _input: Option<cpal::Stream>,
+    _input: Option<InputStream>,
     _output: cpal::Stream,
     cmd_tx: rtrb::Producer<MixerCommand>,
     ev_rx: rtrb::Consumer<MixerEvent>,
@@ -807,7 +831,10 @@ fn find_device(devices: impl Iterator<Item = cpal::Device>, name: &str) -> Optio
 }
 
 fn open_streams(req: &OpenRequest, shared: &Arc<Shared>) -> Result<(Streams, EngineInfo), String> {
-    eprintln!("[native-audio] open_streams req: host={:?} input={:?} output={:?}", req.host, req.input, req.output);
+    eprintln!(
+        "[native-audio] open_streams req: host={:?} input={:?} output={:?} raw_input={}",
+        req.host, req.input, req.output, req.raw_input
+    );
     let host = pick_host(req.host.as_deref())?;
     let host_name = host.id().name().to_string();
     let is_asio = host_name.eq_ignore_ascii_case("asio");
@@ -916,23 +943,62 @@ fn open_streams(req: &OpenRequest, shared: &Arc<Shared>) -> Result<(Streams, Eng
 
     let (in_stream, in_name, in_channels) = match (input, in_cfg) {
         (Some(dev), Some(cfg)) => {
-            let config: StreamConfig = cfg.config();
-            let s = shared.clone();
-            let stream = match cfg.sample_format() {
-                SampleFormat::F32 => build_input::<f32>(&dev, &config, tag_tx, data_tx, mon_tx, s),
-                SampleFormat::I16 => build_input::<i16>(&dev, &config, tag_tx, data_tx, mon_tx, s),
-                SampleFormat::I32 => build_input::<i32>(&dev, &config, tag_tx, data_tx, mon_tx, s),
-                SampleFormat::U16 => build_input::<u16>(&dev, &config, tag_tx, data_tx, mon_tx, s),
-                other => Err(format!("Formato de entrada no soportado: {:?}", other)),
-            }?;
-            (Some(stream), dev.name().ok(), cfg.channels())
+            let dev_name = dev.name().ok();
+            let sink = InputSink { tag_tx, data_tx, mon_tx, shared: shared.clone() };
+            #[cfg(target_os = "windows")]
+            let (raw_stream, sink) = if req.raw_input && host_name.eq_ignore_ascii_case("wasapi") {
+                let err_shared = shared.clone();
+                match super::wasapi_raw::WasapiRawInput::open(
+                    dev_name.clone(),
+                    sr,
+                    sink,
+                    InputSink::push_f32_or_silence,
+                    move |err| err_shared.set_error(err),
+                ) {
+                    Ok(raw) => {
+                        let ch = raw.channels();
+                        eprintln!(
+                            "[native-audio] entrada WASAPI en modo RAW (sin noise suppression ni efectos APO, {} ch)",
+                            ch
+                        );
+                        (Some((InputStream::WasapiRaw(raw), ch)), None)
+                    }
+                    Err((recovered, reason)) => {
+                        eprintln!("[native-audio] WASAPI RAW no disponible ({}); usando cpal", reason);
+                        (None, Some(recovered))
+                    }
+                }
+            } else {
+                if !req.raw_input && host_name.eq_ignore_ascii_case("wasapi") {
+                    eprintln!("[native-audio] entrada WASAPI estándar (efectos de Windows habilitados)");
+                }
+                (None, Some(sink))
+            };
+            #[cfg(not(target_os = "windows"))]
+            let (raw_stream, sink): (Option<(InputStream, u16)>, Option<InputSink>) = (None, Some(sink));
+
+            match raw_stream {
+                Some((stream, ch)) => (Some(stream), dev_name, ch),
+                None => {
+                    let config: StreamConfig = cfg.config();
+                    let sink = sink.expect("InputSink presente en fallback cpal");
+                    let stream = match cfg.sample_format() {
+                        SampleFormat::F32 => build_input::<f32>(&dev, &config, sink),
+                        SampleFormat::I16 => build_input::<i16>(&dev, &config, sink),
+                        SampleFormat::I32 => build_input::<i32>(&dev, &config, sink),
+                        SampleFormat::U16 => build_input::<u16>(&dev, &config, sink),
+                        other => Err(format!("Formato de entrada no soportado: {:?}", other)),
+                    }?;
+                    (Some(InputStream::Cpal(stream)), dev_name, cfg.channels())
+                }
+            }
         }
         _ => (None, None, 0),
     };
 
     out_stream.play().map_err(|e| format!("No se pudo iniciar la salida: {}", e))?;
     if let Some(s) = &in_stream {
-        s.play().map_err(|e| format!("No se pudo iniciar la entrada: {}", e))?;
+        s.play()?;
     }
     eprintln!("[native-audio] streams iniciados OK (host={}, in_ch={}, out_ch={})", host_name, in_channels, out_channels);
 
@@ -1014,49 +1080,85 @@ where
         .map_err(|e| format!("No se pudo abrir la salida: {}", e))
 }
 
+struct InputSink {
+    tag_tx: rtrb::Producer<(u64, u32)>,
+    data_tx: rtrb::Producer<f32>,
+    mon_tx: rtrb::Producer<f32>,
+    shared: Arc<Shared>,
+}
+
+impl InputSink {
+    fn push_samples<T>(&mut self, data: &[T], channels: usize)
+    where
+        T: SizedSample,
+        f32: FromSample<T>,
+    {
+        let ch = channels.max(1);
+        let frames = data.len() / ch;
+        let gain = f32::from_bits(self.shared.input_gain_bits.load(Ordering::Relaxed));
+        let out_frame = self.shared.out_frame.load(Ordering::Relaxed);
+        let capture = self.data_tx.slots() >= frames * 2 && self.tag_tx.slots() >= 1;
+        let (mut pl, mut pr) = (0.0f32, 0.0f32);
+        for i in 0..frames {
+            let a = data[i * ch].to_sample::<f32>() * gain;
+            let b = if ch > 1 { data[i * ch + 1].to_sample::<f32>() * gain } else { a };
+            pl = pl.max(a.abs());
+            pr = pr.max(b.abs());
+            if capture {
+                let _ = self.data_tx.push(a);
+                let _ = self.data_tx.push(b);
+            }
+            let _ = self.mon_tx.push(a);
+            let _ = self.mon_tx.push(b);
+        }
+        // Etiqueta después de los datos: el lector nunca ve una etiqueta sin su audio
+        if capture {
+            let _ = self.tag_tx.push((out_frame, frames as u32));
+        }
+        self.shared.peaks[0].fetch_max(pl.to_bits(), Ordering::Relaxed);
+        self.shared.peaks[1].fetch_max(pr.to_bits(), Ordering::Relaxed);
+        self.shared.in_block.store(frames as u32, Ordering::Relaxed);
+    }
+
+    #[cfg(target_os = "windows")]
+    fn push_f32_or_silence(&mut self, data: &[f32], frames: usize, channels: usize) {
+        if !data.is_empty() {
+            self.push_samples(data, channels);
+            return;
+        }
+        let out_frame = self.shared.out_frame.load(Ordering::Relaxed);
+        let capture = self.data_tx.slots() >= frames * 2 && self.tag_tx.slots() >= 1;
+        for _ in 0..frames {
+            if capture {
+                let _ = self.data_tx.push(0.0);
+                let _ = self.data_tx.push(0.0);
+            }
+            let _ = self.mon_tx.push(0.0);
+            let _ = self.mon_tx.push(0.0);
+        }
+        if capture {
+            let _ = self.tag_tx.push((out_frame, frames as u32));
+        }
+        self.shared.in_block.store(frames as u32, Ordering::Relaxed);
+    }
+}
+
 fn build_input<T>(
     device: &cpal::Device,
     config: &StreamConfig,
-    mut tag_tx: rtrb::Producer<(u64, u32)>,
-    mut data_tx: rtrb::Producer<f32>,
-    mut mon_tx: rtrb::Producer<f32>,
-    shared: Arc<Shared>,
+    mut sink: InputSink,
 ) -> Result<cpal::Stream, String>
 where
     T: SizedSample,
     f32: FromSample<T>,
 {
     let channels = config.channels as usize;
-    let err_shared = shared.clone();
+    let err_shared = sink.shared.clone();
     device
         .build_input_stream(
             config,
             move |data: &[T], _info: &cpal::InputCallbackInfo| {
-                let ch = channels.max(1);
-                let frames = data.len() / ch;
-                let gain = f32::from_bits(shared.input_gain_bits.load(Ordering::Relaxed));
-                let out_frame = shared.out_frame.load(Ordering::Relaxed);
-                let capture = data_tx.slots() >= frames * 2 && tag_tx.slots() >= 1;
-                let (mut pl, mut pr) = (0.0f32, 0.0f32);
-                for i in 0..frames {
-                    let a = data[i * ch].to_sample::<f32>() * gain;
-                    let b = if ch > 1 { data[i * ch + 1].to_sample::<f32>() * gain } else { a };
-                    pl = pl.max(a.abs());
-                    pr = pr.max(b.abs());
-                    if capture {
-                        let _ = data_tx.push(a);
-                        let _ = data_tx.push(b);
-                    }
-                    let _ = mon_tx.push(a);
-                    let _ = mon_tx.push(b);
-                }
-                // Etiqueta después de los datos: el lector nunca ve una etiqueta sin su audio
-                if capture {
-                    let _ = tag_tx.push((out_frame, frames as u32));
-                }
-                shared.peaks[0].fetch_max(pl.to_bits(), Ordering::Relaxed);
-                shared.peaks[1].fetch_max(pr.to_bits(), Ordering::Relaxed);
-                shared.in_block.store(frames as u32, Ordering::Relaxed);
+                sink.push_samples(data, channels);
             },
             move |err| err_shared.set_error(format!("Error de entrada: {}", err)),
             None,

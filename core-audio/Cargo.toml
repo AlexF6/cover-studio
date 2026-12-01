@@ -11,10 +11,28 @@ path = "src/lib.rs"
 [features]
 default = []
 # Motor de grabación nativo con cpal (WASAPI en Windows, ALSA en Linux)
-native-engine = ["dep:cpal", "dep:rtrb"]
+native-engine = ["dep:cpal", "dep:rtrb", "dep:windows"]
 # ASIO nativo (requiere CPAL_ASIO_DIR apuntando al Steinberg ASIO SDK)
 asio = ["native-engine", "cpal/asio"]
 
 [dependencies]
 cpal = { version = "0.15", optional = true }
 rtrb = { version = "0.3", optional = true }
+
+[target.'cfg(target_os = "windows")'.dependencies.windows]
+version = "0.54.0"
+optional = true
+features = [
+    "Win32_Media_Audio",
+    "Win32_Foundation",
+    "Win32_Devices_Properties",
+    "Win32_Media_KernelStreaming",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Threading",
+    "Win32_Security",
+    "Win32_System_SystemServices",
+    "Win32_System_Variant",
+    "Win32_Media_Multimedia",
+    "Win32_UI_Shell_PropertiesSystem",
+]

@@ -16,6 +16,7 @@
     "src/lib/pitchDetect.ts",
     "src/lib/beatGrid.ts",
     "src/lib/wavEncode.ts",
-    "src/lib/takeAssembly.ts"
+    "src/lib/takeAssembly.ts",
+    "src/lib/rawAudio.ts"
   ]
 }

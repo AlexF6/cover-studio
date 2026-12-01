@@ -456,6 +456,7 @@ version = "0.1.0"
 dependencies = [
  "cpal",
  "rtrb",
+ "windows 0.54.0",
 ]
 
 [[package]]

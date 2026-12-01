@@ -274,6 +274,14 @@ function InterfaceCard() {
   const gt = guitarTrack();
   const gch = (gt.inputChannelIndex >= 1 ? 1 : 0) as 0 | 1;
   const voice = s.tracks.find((t) => t.role === "voice")!;
+  const usingAsio =
+    s.engineKind === "native" &&
+    (s.engineHostName || s.nativeHost || s.nativeHosts.find((h) => h.toLowerCase() === "asio") || "").toLowerCase() === "asio";
+  const applyEffectsChange = (mutate: (st: typeof state) => void) => {
+    update(mutate);
+    savePrefs();
+    void engine.reopenInput();
+  };
   return (
     <section className="card" aria-labelledby="t-iface">
       <div className="card-head">
@@ -443,6 +451,52 @@ function InterfaceCard() {
           onChange={(on) => toggleGuitarMonitor(on)}
         />
       </div>
+
+      <div className="sub-card">
+        <div className="field" style={{ gap: 2 }}>
+          <span style={{ fontWeight: 600 }}>Efectos de entrada (noise suppression, etc.)</span>
+          <span className="muted">
+            {usingAsio
+              ? "Con ASIO la señal entra siempre limpia directo del driver."
+              : s.engineKind === "native"
+                ? s.inputEffectsEnabled
+                  ? "WASAPI estándar: permite los efectos y mejoras de Windows."
+                  : "WASAPI RAW: sonido limpio sin supresión de ruido ni efectos de Windows."
+                : s.inputEffectsEnabled
+                  ? "Activos en el navegador. Elige abajo qué efectos aplicar."
+                  : "Sonido limpio: sin supresión de ruido, eco, AGC ni aislamiento de voz."}
+          </span>
+        </div>
+        <Switch
+          label="Efectos de entrada"
+          checked={!usingAsio && s.inputEffectsEnabled}
+          disabled={s.recording || usingAsio}
+          onChange={(on) => applyEffectsChange((st) => (st.inputEffectsEnabled = on))}
+        />
+      </div>
+
+      {s.engineKind === "web" && s.inputEffectsEnabled && (
+        <div className="field" style={{ gap: 6, paddingLeft: 12 }}>
+          {(
+            [
+              ["fxNoiseSuppression", "Supresión de ruido (noise suppression)"],
+              ["fxEchoCancellation", "Cancelación de eco (echo cancellation)"],
+              ["fxAutoGainControl", "Control automático de ganancia (AGC)"],
+              ["fxVoiceIsolation", "Aislamiento de voz (voice isolation)"],
+            ] as const
+          ).map(([key, label]) => (
+            <label key={key} className="check-row">
+              <input
+                type="checkbox"
+                checked={s[key]}
+                disabled={s.recording}
+                onChange={(e) => applyEffectsChange((st) => (st[key] = e.target.checked))}
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+      )}
 
       <div className="sub-card">
         <div className="field" style={{ gap: 2 }}>
