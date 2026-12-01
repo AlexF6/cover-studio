@@ -1,0 +1,13 @@
+target/
+core-audio/
+src-tauri/
+ai-worker/
+scripts/
+vendor/
+.git/
+.github/
+ui/node_modules/
+ui/dist/
+PLAN.md
+Cargo.toml
+Cargo.lock
