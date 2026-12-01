@@ -14,3 +14,4 @@ ai-worker/.venv/
 src-tauri/gen/
 CoverStudioDev.exe
 .vercel/
+.vercel
