@@ -38,6 +38,10 @@
   box-sizing: border-box;
 }
 
+html {
+  scrollbar-gutter: stable;
+}
+
 html,
 body {
   margin: 0;
@@ -1101,7 +1105,7 @@ details.fine summary {
   background: var(--dock);
   flex-wrap: wrap;
   position: sticky;
-  top: 0;
+  top: 84px;
   z-index: 10;
 }
 
@@ -1429,17 +1433,141 @@ kbd {
 }
 
 .app--experience {
-  height: 100vh;
-  overflow: hidden;
+  min-height: 100vh;
 }
 
+/* Superficies translúcidas cohesivas: dejan respirar la niebla y las partículas detrás del atril */
 .card,
 .chord-card,
-.lane-card,
+.lane-card {
+  background: linear-gradient(180deg, rgba(22, 26, 34, 0.56), rgba(14, 16, 21, 0.62));
+  border-color: rgba(255, 255, 255, 0.095);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 18px 42px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  transition: border-color 0.25s ease, background 0.25s ease, box-shadow 0.25s ease;
+}
+
+.chord-card.now {
+  background: linear-gradient(180deg, rgba(28, 28, 32, 0.62), rgba(16, 17, 22, 0.68));
+  border-color: rgba(242, 169, 59, 0.42);
+  box-shadow:
+    inset 0 1px 0 rgba(242, 169, 59, 0.16),
+    0 20px 48px rgba(0, 0, 0, 0.34);
+}
+
 .dock,
 .toolbar {
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: rgba(14, 16, 20, 0.72);
+  border-color: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+/* Velo atmosférico suave durante el cambio de pantalla (puente visual sin cortes bruscos) */
+.xp-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  opacity: 0;
+  background:
+    radial-gradient(ellipse 68% 60% at 50% 48%, rgba(28, 96, 126, 0.24), rgba(12, 14, 18, 0.72) 72%);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  transition: opacity 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.xp-veil--active {
+  opacity: 1;
+}
+
+/* Contenedor coreografiado de pantallas (salida hacia la niebla → entrada escalonada) */
+.xp-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  transition:
+    opacity 0.26s cubic-bezier(0.4, 0, 0.2, 1),
+    transform 0.26s cubic-bezier(0.4, 0, 0.2, 1),
+    filter 0.26s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.xp-view--out,
+.xp-view--in {
+  will-change: opacity, transform, filter;
+}
+
+.xp-view--studio {
+  padding-top: 84px;
+}
+
+.xp-view--out {
+  opacity: 0;
+  transform: scale(0.976) translateY(-10px);
+  filter: blur(8px);
+  pointer-events: none;
+}
+
+.xp-view--in {
+  animation: xp-view-enter 0.52s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes xp-view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.986);
+    filter: blur(7px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+/* Entrada escalonada de los bloques del atril y estudio al materializarse */
+.xp-view--in .screen > *,
+.xp-view--in .dock,
+.xp-view--in .toolbar {
+  animation: xp-block-rise 0.56s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.xp-view--in .screen > *:nth-child(1) { animation-delay: 0.03s; }
+.xp-view--in .screen > *:nth-child(2) { animation-delay: 0.1s; }
+.xp-view--in .screen > *:nth-child(3) { animation-delay: 0.17s; }
+.xp-view--in .screen > *:nth-child(4) { animation-delay: 0.22s; }
+.xp-view--in .dock { animation-delay: 0.2s; }
+
+@keyframes xp-block-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.xp-step-panel {
+  animation: xp-step-in 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes xp-step-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
 }
 
 /* Campo atmosférico de niebla + scanlines */
@@ -1481,33 +1609,37 @@ kbd {
   opacity: 0.65;
 }
 
-/* Barra flotante minimalista (izquierda emblema · centro píldora · derecha círculos menú + audio) */
+/* Barra flotante unificada y fija en todas las pantallas (cero saltos de layout al navegar) */
 .xp-chrome {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: start;
-  padding: 26px 36px 10px;
-  z-index: 30;
-}
-
-.xp-chrome--floating {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 20px 32px;
+  z-index: 30;
   pointer-events: none;
 }
 
-.xp-chrome--floating > * {
-  pointer-events: auto;
+.xp-chrome::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 -18px 0;
+  background: linear-gradient(to bottom, rgba(16, 16, 18, 0.86) 0%, rgba(16, 16, 18, 0.42) 60%, rgba(16, 16, 18, 0) 100%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.45s ease;
+  z-index: -1;
 }
 
-.xp-chrome--studio {
-  position: sticky;
-  top: 0;
-  padding: 16px 28px;
-  align-items: center;
-  background: linear-gradient(to bottom, rgba(16, 16, 18, 0.82), rgba(16, 16, 18, 0));
+.xp-chrome--studio::before {
+  opacity: 1;
+}
+
+.xp-chrome > * {
+  pointer-events: auto;
 }
 
 .xp-logo {
@@ -1531,8 +1663,28 @@ kbd {
 
 .xp-chrome-center {
   justify-self: center;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+}
+
+.xp-chrome-slot {
+  grid-area: 1 / 1;
   display: flex;
   align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transform: translateY(-6px) scale(0.96);
+  pointer-events: none;
+  transition:
+    opacity 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.xp-chrome-slot.is-active {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
 }
 
 .xp-back-pill {
@@ -1546,7 +1698,7 @@ kbd {
   letter-spacing: 0.08em;
   cursor: pointer;
   backdrop-filter: blur(12px);
-  transition: border-color 0.2s, background 0.2s, transform 0.2s;
+  transition: border-color 0.2s, background 0.2s;
 }
 
 .xp-back-pill:hover {
@@ -1592,13 +1744,8 @@ kbd {
 .xp-chrome-right {
   justify-self: end;
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-  align-items: flex-end;
-}
-
-.xp-chrome--studio .xp-chrome-right {
   flex-direction: row;
+  gap: 10px;
   align-items: center;
 }
 
@@ -2176,19 +2323,30 @@ kbd {
   pointer-events: none;
 }
 
-/* Menú overlay a pantalla completa */
+/* Menú overlay a pantalla completa con entrada y salida suaves */
 .xp-menu {
   position: fixed;
   inset: 0;
   z-index: 25;
-  background: rgba(16, 16, 18, 0.92);
+  background: rgba(12, 13, 17, 0.88);
   backdrop-filter: blur(26px);
   -webkit-backdrop-filter: blur(26px);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 96px 56px 48px;
-  animation: xp-fade 0.22s ease;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.xp-menu.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
 }
 
 @keyframes xp-fade {
@@ -2203,6 +2361,12 @@ kbd {
   grid-template-columns: minmax(280px, 0.9fr) minmax(320px, 1.1fr);
   gap: 64px;
   align-items: center;
+  transform: translateY(16px) scale(0.985);
+  transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.xp-menu.is-open .xp-menu-inner {
+  transform: translateY(0) scale(1);
 }
 
 .xp-menu-meta {
@@ -2272,12 +2436,14 @@ kbd {
 }
 
 @media (max-width: 960px) {
-  .app--experience {
-    height: auto;
-    overflow: auto;
-  }
   .xp-chrome {
-    padding: 16px 20px 8px;
+    padding: 16px 20px;
+  }
+  .xp-view--studio {
+    padding-top: 76px;
+  }
+  .toolbar {
+    top: 76px;
   }
   .xp-stage,
   .xp-menu-inner {
@@ -2291,5 +2457,29 @@ kbd {
   .xp-mode-item {
     padding: 0 10px;
     font-size: 11px;
+  }
+}
+
+@media (max-width: 720px) {
+  .xp-vol-slider,
+  .xp-vol-pct {
+    display: none;
+  }
+  .xp-vol-pill {
+    padding: 0 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xp-view,
+  .xp-veil,
+  .xp-chrome-slot,
+  .xp-menu,
+  .xp-menu-inner,
+  .xp-step-panel {
+    transition: none !important;
+    animation: none !important;
+    filter: none !important;
+    transform: none !important;
   }
 }

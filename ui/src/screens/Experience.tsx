@@ -171,7 +171,7 @@ export function Experience({
         </h1>
 
         {safeStep === 0 ? (
-          <div className="xp-actions" key="step-0">
+          <div className="xp-actions xp-step-panel" key="step-0">
             <ScrambleButton
               label="Tocar expo.mp3 ahora"
               variant="solid"
@@ -197,7 +197,7 @@ export function Experience({
             />
           </div>
         ) : (
-          <div className="field" style={{ gap: 16 }} key="step-1">
+          <div className="field xp-step-panel" style={{ gap: 16 }} key="step-1">
             <div className="xp-actions">
               <ScrambleButton
                 label="Completos"

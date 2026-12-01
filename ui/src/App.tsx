@@ -12,7 +12,7 @@ import { goToScreen, installShortcuts, loadAiStatus, loadDemoTrack, loadProbe } 
 import { initBackend, isStaticDemo, isTauri } from "./studio/api.js";
 import { engine, selectEngine } from "./studio/engine.js";
 import { startFrameLoop, useStudio } from "./studio/hooks.js";
-import { emitOrbImpulse, playClickPulse, playHoverTick } from "./studio/uxFx.js";
+import { emitOrbImpulse, playClickPulse, playHoverTick, playTransitionSwell } from "./studio/uxFx.js";
 import { savePrefs, state, update, type Screen } from "./studio/state.js";
 
 const SCREENS: Array<{ id: Screen; label: string }> = [
@@ -26,7 +26,61 @@ export function App() {
   const s = useStudio();
   const [xpStep, setXpStep] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [shownScreen, setShownScreen] = useState<Screen>(s.screen);
+  const [phase, setPhase] = useState<"idle" | "out" | "in">("idle");
   const lastVolRef = useRef(0.8);
+  const shownScreenRef = useRef<Screen>(s.screen);
+  const swapTimerRef = useRef<number | null>(null);
+  const settleTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (swapTimerRef.current) {
+      window.clearTimeout(swapTimerRef.current);
+      swapTimerRef.current = null;
+    }
+    if (settleTimerRef.current) {
+      window.clearTimeout(settleTimerRef.current);
+      settleTimerRef.current = null;
+    }
+    if (s.screen === shownScreenRef.current) {
+      setPhase("idle");
+      return;
+    }
+
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      shownScreenRef.current = s.screen;
+      setShownScreen(s.screen);
+      setPhase("idle");
+      window.scrollTo(0, 0);
+      return;
+    }
+
+    setPhase("out");
+    emitOrbImpulse(0, 0, 1.45);
+    playTransitionSwell(s.screen === "experience" ? "back" : "enter");
+
+    const target = s.screen;
+    swapTimerRef.current = window.setTimeout(() => {
+      swapTimerRef.current = null;
+      shownScreenRef.current = target;
+      setShownScreen(target);
+      window.scrollTo(0, 0);
+      setPhase("in");
+      settleTimerRef.current = window.setTimeout(() => {
+        settleTimerRef.current = null;
+        setPhase("idle");
+      }, 560);
+    }, 260);
+  }, [s.screen]);
+
+  useEffect(
+    () => () => {
+      if (swapTimerRef.current) window.clearTimeout(swapTimerRef.current);
+      if (settleTimerRef.current) window.clearTimeout(settleTimerRef.current);
+    },
+    []
+  );
 
   const setVolume = (v: number) => {
     const clamped = Math.max(0, Math.min(1.2, v));
@@ -77,14 +131,16 @@ export function App() {
     };
   }, []);
 
-  const isExperience = s.screen === "experience";
+  const isExperience = shownScreen === "experience";
+  const targetIsExperience = s.screen === "experience";
 
   return (
-    <div className={`app ${isExperience ? "app--experience" : ""}`}>
+    <div className={`app ${isExperience ? "app--experience" : "app--stage"}`}>
       <MistField />
       <CursorAura />
+      <div className={`xp-veil ${phase === "out" ? "xp-veil--active" : ""}`} aria-hidden="true" />
 
-      <header className={`xp-chrome ${isExperience ? "xp-chrome--floating" : "xp-chrome--studio"}`}>
+      <header className={`xp-chrome ${targetIsExperience ? "xp-chrome--experience" : "xp-chrome--studio"}`}>
         {/* Izquierda: emblema minimalista Cover Studio */}
         <button
           type="button"
@@ -112,12 +168,13 @@ export function App() {
           </svg>
         </button>
 
-        {/* Centro: píldora BACK en la experiencia, o conmutador discreto de modos en el estudio */}
+        {/* Centro: transición cruzada suave entre píldora de entrada y conmutador de modos */}
         <div className="xp-chrome-center">
-          {isExperience ? (
+          <div className={`xp-chrome-slot ${targetIsExperience ? "is-active" : ""}`} aria-hidden={!targetIsExperience}>
             <button
               type="button"
               className="xp-back-pill mono"
+              tabIndex={targetIsExperience ? 0 : -1}
               onPointerEnter={() => playHoverTick(620)}
               onClick={() => {
                 playClickPulse(293.66);
@@ -128,13 +185,15 @@ export function App() {
             >
               {xpStep > 0 ? "← VOLVER" : "IR AL ATRIL →"}
             </button>
-          ) : (
+          </div>
+          <div className={`xp-chrome-slot ${!targetIsExperience ? "is-active" : ""}`} aria-hidden={targetIsExperience}>
             <nav className="xp-mode-pill" aria-label="Modo">
               {SCREENS.map((sc) => (
                 <button
                   key={sc.id}
                   type="button"
                   className="xp-mode-item mono"
+                  tabIndex={!targetIsExperience ? 0 : -1}
                   aria-current={s.screen === sc.id ? "page" : undefined}
                   onPointerEnter={() => playHoverTick(640)}
                   onClick={() => {
@@ -146,36 +205,11 @@ export function App() {
                 </button>
               ))}
             </nav>
-          )}
+          </div>
         </div>
 
-        {/* Derecha: botón circular blanco 4 puntos (menú) + botón circular de audio reactivo */}
+        {/* Derecha: controles fijos en una sola fila (volumen + audio + menú) — cero saltos al cambiar de pantalla */}
         <div className="xp-chrome-right">
-          <button
-            type="button"
-            className={`xp-circle xp-circle--light ${menuOpen ? "open" : ""}`}
-            aria-label={menuOpen ? "Cerrar menú" : "Abrir menú"}
-            aria-expanded={menuOpen}
-            onPointerEnter={() => playHoverTick(760)}
-            onClick={() => {
-              playClickPulse(392);
-              setMenuOpen((v) => !v);
-            }}
-          >
-            {menuOpen ? (
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path d="M3.5 3.5L12.5 12.5M12.5 3.5L3.5 12.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-              </svg>
-            ) : (
-              <span className="xp-grid-dots" aria-hidden="true">
-                <i />
-                <i />
-                <i />
-                <i />
-              </span>
-            )}
-          </button>
-
           <div className="xp-audio-row">
             <div className="xp-vol-pill" data-interactive="volume">
               <button
@@ -232,13 +266,43 @@ export function App() {
               </span>
             </button>
           </div>
+
+          <button
+            type="button"
+            className={`xp-circle xp-circle--light ${menuOpen ? "open" : ""}`}
+            aria-label={menuOpen ? "Cerrar menú" : "Abrir menú"}
+            aria-expanded={menuOpen}
+            onPointerEnter={() => playHoverTick(760)}
+            onClick={() => {
+              playClickPulse(392);
+              setMenuOpen((v) => !v);
+            }}
+          >
+            {menuOpen ? (
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M3.5 3.5L12.5 12.5M12.5 3.5L3.5 12.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+              </svg>
+            ) : (
+              <span className="xp-grid-dots" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+                <i />
+              </span>
+            )}
+          </button>
         </div>
       </header>
 
-      {s.screen === "experience" && <Experience step={xpStep} onStep={setXpStep} />}
-      {s.screen === "prepare" && <Prepare />}
-      {s.screen === "play" && <Play />}
-      {s.screen === "studio" && <Studio />}
+      <div
+        key={shownScreen}
+        className={`xp-view ${isExperience ? "xp-view--experience" : "xp-view--studio"} xp-view--${phase}`}
+      >
+        {shownScreen === "experience" && <Experience step={xpStep} onStep={setXpStep} />}
+        {shownScreen === "prepare" && <Prepare />}
+        {shownScreen === "play" && <Play />}
+        {shownScreen === "studio" && <Studio />}
+      </div>
 
       <ExperienceMenu open={menuOpen} onClose={() => setMenuOpen(false)} />
       {s.analyzing && s.analyzingModal && (

@@ -15,7 +15,6 @@ const NAV_ITEMS: Array<{ id: Screen; label: string; hint: string }> = [
 /** Menú flotante a pantalla completa estilo Psychoactive (enlaces 48px + estado de audio). */
 export function ExperienceMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
   const s = useStudio();
-  if (!open) return null;
 
   const nav = (screen: Screen) => {
     playClickPulse(392);
@@ -26,9 +25,10 @@ export function ExperienceMenu({ open, onClose }: { open: boolean; onClose: () =
 
   return (
     <div
-      className="xp-menu"
+      className={`xp-menu ${open ? "is-open" : ""}`}
       role="dialog"
-      aria-modal="true"
+      aria-modal={open || undefined}
+      aria-hidden={!open}
       aria-label="Navegación"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();

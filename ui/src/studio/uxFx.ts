@@ -73,6 +73,27 @@ export function playClickPulse(freqHz = 330): void {
   }
 }
 
+/** Barrido armónico suave para transiciones entre pantallas (sin cortes bruscos). */
+export function playTransitionSwell(direction: "enter" | "back" = "enter"): void {
+  const ctx = ensureSfxCtx(false);
+  if (!ctx || ctx.state !== "running") return;
+  const now = ctx.currentTime;
+  const startHz = direction === "enter" ? 196 : 293.66;
+  const endHz = direction === "enter" ? 293.66 : 196;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(startHz, now);
+  osc.frequency.exponentialRampToValueAtTime(endHz, now + 0.34);
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(0.022, now + 0.08);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.38);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.42);
+}
+
 /** Lanza una onda expansiva hacia el orbe halftone y la niebla volumétrica. */
 export function emitOrbImpulse(nx = 0, ny = 0, strength = 1): void {
   const imp: OrbImpulse = { nx, ny, strength, at: performance.now() };
