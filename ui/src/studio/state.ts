@@ -91,7 +91,7 @@ export interface RecordedTake {
 }
 
 export type ProbeMode = "native" | "sim-4sio" | "sim-4sio-conflict";
-export type Screen = "prepare" | "play" | "studio";
+export type Screen = "experience" | "prepare" | "play" | "studio";
 export type PracticeMix = "original" | "noguitar" | "guitar";
 export type ToastKind = "info" | "ok" | "warn" | "error";
 export type ModalKind = "diag" | "help" | null;
@@ -110,7 +110,7 @@ export interface Toast {
 }
 
 export const state = {
-  screen: "prepare" as Screen,
+  screen: "experience" as Screen,
   engineKind: "web" as EngineKind,
   probeMode: "native" as ProbeMode,
   probe: null as AudioProbeResponse | null,
@@ -298,7 +298,6 @@ export function update(fn: (s: StudioState) => void): void {
 // ——— Preferencias persistentes ———
 const PREFS_KEY = "cover-studio-prefs-v2";
 const PERSISTED = [
-  "screen",
   "engineKind",
   "nativeHost",
   "tuning",

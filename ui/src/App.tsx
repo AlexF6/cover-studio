@@ -1,29 +1,37 @@
 import { useEffect, useState } from "react";
-import { DiagnosticsModal, DriverPill, HelpModal, Icon, ToastView } from "./components/common.js";
+import { DiagnosticsModal, HelpModal, ToastView } from "./components/common.js";
+import { ExperienceMenu } from "./components/ExperienceMenu.js";
+import { MistField } from "./components/MistField.js";
+import { Experience } from "./screens/Experience.js";
 import { Play } from "./screens/Play.js";
 import { Prepare } from "./screens/Prepare.js";
 import { Studio } from "./screens/Studio.js";
-import { goToScreen, installShortcuts, loadAiStatus, loadDemoTrack, loadProbe, stemsReady } from "./studio/actions.js";
+import { goToScreen, installShortcuts, loadAiStatus, loadDemoTrack, loadProbe } from "./studio/actions.js";
 import { initBackend, isStaticDemo, isTauri } from "./studio/api.js";
-import { DEMO_TRACK_HASH } from "./studio/demoBackend.js";
 import { engine, selectEngine } from "./studio/engine.js";
 import { startFrameLoop, useStudio } from "./studio/hooks.js";
-import { bpm, state, update, type Screen } from "./studio/state.js";
+import { state, update, type Screen } from "./studio/state.js";
 
-const SCREENS: Array<{ id: Screen; label: string; key: string }> = [
-  { id: "prepare", label: "Preparar", key: "1" },
-  { id: "play", label: "Tocar", key: "2" },
-  { id: "studio", label: "Estudio", key: "3" },
+const SCREENS: Array<{ id: Screen; label: string }> = [
+  { id: "experience", label: "Inicio" },
+  { id: "play", label: "Tocar" },
+  { id: "studio", label: "Estudio" },
+  { id: "prepare", label: "Preparar" },
 ];
 
 export function App() {
   const s = useStudio();
-  const [showDemoBanner, setShowDemoBanner] = useState(isStaticDemo);
+  const [xpStep, setXpStep] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     const uninstall = installShortcuts();
     startFrameLoop();
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    window.addEventListener("keydown", onEsc);
     void (async () => {
       const backendReady = initBackend().catch((err) => {
         if (!cancelled) {
@@ -43,104 +51,122 @@ export function App() {
     })();
     return () => {
       cancelled = true;
+      window.removeEventListener("keydown", onEsc);
       uninstall();
     };
   }, []);
 
-  return (
-    <div className="app">
-      <header className="app-header">
-        <div className="brand">
-          <span className="brand-mark" />
-          Cover Studio
-        </div>
-        <nav className="modes" aria-label="Modo">
-          {SCREENS.map((sc) => (
-            <button
-              key={sc.id}
-              type="button"
-              className="mode-btn"
-              aria-current={s.screen === sc.id ? "page" : undefined}
-              onClick={() => goToScreen(sc.id)}
-            >
-              {sc.label}
-              <kbd>{sc.key}</kbd>
-            </button>
-          ))}
-        </nav>
-        <span className="spacer" />
-        {s.screen === "prepare" ? <PrepChips /> : <SongInfo />}
-        <DriverPill />
-        <button type="button" className="btn btn-icon btn-ghost" aria-label="Atajos y ayuda" onClick={() => update((st) => (st.modal = "help"))}>
-          <Icon name="help" />
-        </button>
-      </header>
+  const isExperience = s.screen === "experience";
 
-      {showDemoBanner && (
-        <div className="demo-banner" role="note">
-          <span className="chip ok">Demo Web</span>
-          <span>
-            Canción <strong>expo.mp3</strong> precargada con análisis real de Rust (<span className="mono">core-audio</span>). Prueba acordes, capo, tablatura, velocidad/tono, afinador y grabación en vivo. La app de escritorio Windows añade ASIO / WASAPI RAW y separación IA en GPU.
-          </span>
-          <span className="spacer" />
-          {s.trackHash !== DEMO_TRACK_HASH && (
-            <button type="button" className="btn btn-sm" onClick={() => void loadDemoTrack()}>
-              Cargar expo.mp3
+  return (
+    <div className={`app ${isExperience ? "app--experience" : ""}`}>
+      <MistField />
+
+      <header className={`xp-chrome ${isExperience ? "xp-chrome--floating" : "xp-chrome--studio"}`}>
+        {/* Izquierda: emblema minimalista Cover Studio */}
+        <button
+          type="button"
+          className="xp-logo"
+          aria-label="Cover Studio — volver a la experiencia"
+          title="Cover Studio"
+          onClick={() => {
+            setMenuOpen(false);
+            setXpStep(0);
+            goToScreen("experience");
+          }}
+        >
+          <svg width="34" height="34" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+            <circle cx="18" cy="18" r="16" fill="#ffffff" />
+            <path
+              d="M18 8.5C13.2 8.5 10.6 11.1 10.6 15.1C10.6 20.5 15.6 26.8 18 28.2C20.4 26.8 25.4 20.5 25.4 15.1C25.4 11.1 22.8 8.5 18 8.5Z"
+              fill="#101012"
+            />
+            <path
+              d="M13.5 16.5C15.1 14.7 16.6 18.3 18.2 16.5C19.8 14.7 21.1 17.8 22.5 16.3"
+              stroke="#ffffff"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+            />
+          </svg>
+        </button>
+
+        {/* Centro: píldora BACK en la experiencia, o conmutador discreto de modos en el estudio */}
+        <div className="xp-chrome-center">
+          {isExperience ? (
+            <button
+              type="button"
+              className="xp-back-pill mono"
+              onClick={() => (xpStep > 0 ? setXpStep(xpStep - 1) : goToScreen("play"))}
+            >
+              {xpStep > 0 ? "BACK" : "SKIP → STAGE"}
             </button>
+          ) : (
+            <nav className="xp-mode-pill" aria-label="Modo">
+              {SCREENS.map((sc) => (
+                <button
+                  key={sc.id}
+                  type="button"
+                  className="xp-mode-item mono"
+                  aria-current={s.screen === sc.id ? "page" : undefined}
+                  onClick={() => goToScreen(sc.id)}
+                >
+                  {sc.label}
+                </button>
+              ))}
+            </nav>
           )}
-          {s.screen === "prepare" && (
-            <button type="button" className="btn btn-sm btn-primary" onClick={() => goToScreen("play")}>
-              Ir a Tocar
-            </button>
-          )}
+        </div>
+
+        {/* Derecha: botón circular blanco 4 puntos (menú) + botón circular de audio reactivo */}
+        <div className="xp-chrome-right">
           <button
             type="button"
-            className="btn btn-sm btn-ghost"
-            aria-label="Ocultar aviso de demo"
-            onClick={() => setShowDemoBanner(false)}
+            className={`xp-circle xp-circle--light ${menuOpen ? "open" : ""}`}
+            aria-label={menuOpen ? "Cerrar menú" : "Abrir menú"}
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen((v) => !v)}
           >
-            ×
+            {menuOpen ? (
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M3.5 3.5L12.5 12.5M12.5 3.5L3.5 12.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+              </svg>
+            ) : (
+              <span className="xp-grid-dots" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+                <i />
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            className={`xp-circle xp-circle--dark ${s.playing ? "playing" : ""}`}
+            aria-label={s.playing ? "Pausar audio" : "Reproducir expo.mp3"}
+            title={s.playing ? "Pausar reproducción (Espacio)" : "Reproducir pista (Espacio)"}
+            onClick={() => engine.togglePlay()}
+          >
+            <span className="xp-eq" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+              <i />
+              <i />
+            </span>
           </button>
         </div>
-      )}
+      </header>
 
+      {s.screen === "experience" && <Experience step={xpStep} onStep={setXpStep} />}
       {s.screen === "prepare" && <Prepare />}
       {s.screen === "play" && <Play />}
       {s.screen === "studio" && <Studio />}
 
+      <ExperienceMenu open={menuOpen} onClose={() => setMenuOpen(false)} />
       <ToastView />
       {s.modal === "help" && <HelpModal />}
       {s.modal === "diag" && <DiagnosticsModal />}
-    </div>
-  );
-}
-
-function SongInfo() {
-  const s = useStudio();
-  if (!s.trackName) return <span className="muted">Sin canción · lienzo libre</span>;
-  const unexported = s.takes.filter((t) => !t.exported).length;
-  return (
-    <div className="header-song">
-      <strong>{s.trackName.replace(/\.[^.]+$/, "")}</strong>
-      <span className="muted">
-        {Math.round(bpm())} BPM · {s.takes.length} {s.takes.length === 1 ? "toma" : "tomas"}
-        {unexported ? ` · ${unexported} sin exportar` : ""}
-      </span>
-    </div>
-  );
-}
-
-function PrepChips() {
-  const s = useStudio();
-  const tuned = s.tunedStrings.filter(Boolean).length;
-  return (
-    <div className="row" aria-label="Progreso de preparación">
-      <span className={`chip ${s.songLoaded ? "ok" : ""}`}>
-        {s.songLoaded ? "✓ " : ""}Canción{s.deep.status === "running" ? ` · ${Math.round(s.deep.progress * 100)} %` : stemsReady() ? " + stems" : ""}
-      </span>
-      <span className={`chip ${s.inputOpen ? "ok" : ""}`}>{s.inputOpen ? "✓ " : ""}Interfaz</span>
-      <span className={`chip ${tuned === 6 ? "ok" : tuned > 0 ? "warn" : ""}`}>{tuned === 6 ? "✓ Afinada" : `Afinación ${tuned}/6`}</span>
-      <span className={`chip ${s.latencyCalibrated ? "ok" : ""}`}>{s.latencyCalibrated ? "✓ " : ""}Latencia</span>
     </div>
   );
 }

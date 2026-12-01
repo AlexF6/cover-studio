@@ -39,14 +39,19 @@ interface Buses {
 
 let audioCtx: AudioContext | null = null;
 let buses: Buses | null = null;
+let masterAnalyser: AnalyserNode | null = null;
+const outputBuf = new Float32Array(512);
 
 export function getCtx(): AudioContext {
   if (!audioCtx) {
     audioCtx = new AudioContext({ latencyHint: "interactive" });
+    masterAnalyser = audioCtx.createAnalyser();
+    masterAnalyser.fftSize = 512;
+    masterAnalyser.connect(audioCtx.destination);
     const mk = (gain: number): GainNode => {
       const g = audioCtx!.createGain();
       g.gain.value = gain;
-      g.connect(audioCtx!.destination);
+      g.connect(masterAnalyser!);
       return g;
     };
     buses = {
@@ -58,6 +63,15 @@ export function getCtx(): AudioContext {
   }
   if (audioCtx.state === "suspended") void audioCtx.resume();
   return audioCtx;
+}
+
+/** Energía RMS instantánea (0..1) de la salida de audio para animar visuales reactivos. */
+export function getOutputEnergy(): number {
+  if (!masterAnalyser || !state.playing) return 0;
+  masterAnalyser.getFloatTimeDomainData(outputBuf);
+  let sum = 0;
+  for (let i = 0; i < outputBuf.length; i += 1) sum += outputBuf[i] * outputBuf[i];
+  return Math.min(1, Math.sqrt(sum / outputBuf.length) * 3.2);
 }
 
 function getBuses(): Buses {
