@@ -3,6 +3,7 @@ import { beatLengthSec, offsetForDownbeatAt } from "../lib/beatGrid.js";
 import { midiToName, remapNotesToGuitarTab } from "../lib/guitarTab.js";
 import { pickActiveDriver } from "../lib/driverStatus.js";
 import * as api from "./api.js";
+import { loadDemoBundle } from "./demoBackend.js";
 import { engine } from "./engine.js";
 import { autoCapo, currentCapo } from "./draw.js";
 import {
@@ -105,10 +106,72 @@ export async function handleTrackUpload(file: File): Promise<void> {
     state.loopStartSec = 0;
     state.loopEndSec = Math.min(12, res.analysis.durationSec);
     recomputeGuitarTab();
-    ui.toast(`Canción lista. Separando la guitarra y afinando acordes y tempo en segundo plano…`, "ok");
-    void startDeepAnalysis();
+    if (api.isStaticDemo()) {
+      ui.toast(`«${file.name}» lista para reproducir, cambiar velocidad/tono, hacer loop y grabar tomas en el navegador.`, "ok");
+    } else {
+      ui.toast(`Canción lista. Separando la guitarra y afinando acordes y tempo en segundo plano…`, "ok");
+      void startDeepAnalysis();
+    }
   } catch (err) {
     ui.toast(`Error procesando la canción: ${String(err)}`, "error");
+  } finally {
+    state.analyzing = false;
+    ui.render();
+  }
+}
+
+/** Precarga la canción de ejemplo (`public/demo/expo.mp3` + análisis `core-audio`) en la demo web. */
+export async function loadDemoTrack(silent = false): Promise<void> {
+  if (state.recording) {
+    ui.toast("Detén la grabación antes de cargar la canción de ejemplo.", "warn");
+    return;
+  }
+  if (deepPoll) clearInterval(deepPoll);
+  engine.unloadSong();
+  Object.assign(state, {
+    tabSource: "guitar",
+    analyzing: true,
+    analysis: null,
+    deepResult: null,
+    deep: { status: "idle", stage: "", progress: 0 },
+    computedTab: [],
+    trackHash: "",
+    transpose: 0,
+    speed: 1,
+    practiceMix: "original",
+    songLoaded: false,
+    trackName: "expo.mp3",
+    takes: [],
+    soloTakeId: null,
+    selectedTakeId: null,
+    beatOffsetSec: 0,
+    bpmOverride: null,
+    loopEnabled: false,
+    playTimeSec: 0,
+  });
+  ui.render();
+  try {
+    const bundle = await loadDemoBundle();
+    state.trackHash = bundle.trackHash;
+    state.trackName = bundle.file.name;
+    await engine.loadSong(bundle.file, bundle.bytes);
+    state.analysis = bundle.analysis;
+    state.songLoaded = true;
+    state.loopStartSec = 0;
+    state.loopEndSec = Math.min(12, bundle.analysis.durationSec);
+    if (bundle.deep) {
+      applyDeepResult(bundle.deep);
+    } else {
+      recomputeGuitarTab();
+      if (!silent) {
+        ui.toast(
+          `Demo lista: «${bundle.file.name}» (${bundle.analysis.bpm.toFixed(1)} BPM · ${bundle.analysis.detectedKey} · ${bundle.analysis.chords.length} acordes).`,
+          "ok"
+        );
+      }
+    }
+  } catch (err) {
+    ui.toast(`No se pudo cargar la canción demo: ${String(err)}`, "error");
   } finally {
     state.analyzing = false;
     ui.render();

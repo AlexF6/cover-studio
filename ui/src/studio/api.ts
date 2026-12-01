@@ -1,14 +1,27 @@
 import type { AudioProbeResponse, LoopbackCalibrationDto } from "../types/audio.js";
+import {
+  demoAiHealth,
+  demoAnalyzeUpload,
+  demoFetchPracticeAudio,
+  demoGetDeepStatus,
+  demoLoopbackSelfTest,
+  demoMidiExportUrl,
+  demoProbeDrivers,
+} from "./demoBackend.js";
 import type { AiHealthPayload, DeepAnalysis, DeepState, PracticeMix, ProbeMode, TrackAnalysis } from "./state.js";
 
 /**
- * Backend HTTP de análisis (scripts/dev_preview_server.py). En el navegador es el mismo origen;
- * dentro de Tauri la app lo arranca en un puerto local y lo comunica con `backend_url`.
+ * Backend HTTP de análisis (scripts/dev_preview_server.py). En la rama `demo`, fuera de Tauri
+ * todas las llamadas se atienden 100 % en cliente con `demoBackend.ts` (GitHub Pages / Vercel).
  */
 let baseUrl = "";
 
 export function isTauri(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+export function isStaticDemo(): boolean {
+  return !isTauri();
 }
 
 export async function initBackend(): Promise<void> {
@@ -36,6 +49,7 @@ export interface UploadResult {
 }
 
 export function analyzeUpload(file: File, bytes: ArrayBuffer): Promise<UploadResult> {
+  if (isStaticDemo()) return demoAnalyzeUpload(file, bytes);
   return fetchJson<UploadResult>(`/api/analyze-track?filename=${encodeURIComponent(file.name)}`, {
     method: "POST",
     headers: { "Content-Type": "application/octet-stream" },
@@ -46,10 +60,12 @@ export function analyzeUpload(file: File, bytes: ArrayBuffer): Promise<UploadRes
 export type DeepResponse = DeepState & { result?: DeepAnalysis };
 
 export function startDeepAnalysis(trackHash: string): Promise<DeepResponse> {
+  if (isStaticDemo()) return Promise.resolve(demoGetDeepStatus(trackHash));
   return fetchJson<DeepResponse>(`/api/deep-analysis?trackHash=${trackHash}`, { method: "POST" });
 }
 
 export function getDeepAnalysis(trackHash: string): Promise<DeepResponse> {
+  if (isStaticDemo()) return Promise.resolve(demoGetDeepStatus(trackHash));
   return fetchJson<DeepResponse>(`/api/deep-analysis?trackHash=${trackHash}`);
 }
 
@@ -64,6 +80,7 @@ export async function fetchPracticeAudio(
   speed: number,
   mix: PracticeMix
 ): Promise<ArrayBuffer> {
+  if (isStaticDemo()) return demoFetchPracticeAudio(trackHash, semitones, speed, mix);
   const resp = await fetch(apiUrl(`/api/render-practice?${practiceQuery(trackHash, semitones, speed, mix)}`));
   if (!resp.ok) {
     const data = (await resp.json().catch(() => ({}))) as { error?: string };
@@ -86,21 +103,26 @@ export async function practiceAudioPath(
 }
 
 export function midiExportUrl(trackHash: string, transpose: number): string {
+  if (isStaticDemo()) return demoMidiExportUrl(trackHash);
   return apiUrl(`/api/export-midi?trackHash=${trackHash}&transpose=${transpose}`);
 }
 
 export function notesMidiUrl(trackHash: string, source: "guitar" | "voice", transpose: number): string {
+  if (isStaticDemo()) return demoMidiExportUrl(trackHash);
   return apiUrl(`/api/export-notes-midi?trackHash=${trackHash}&source=${source}&transpose=${transpose}`);
 }
 
 export function probeDrivers(mode: ProbeMode): Promise<AudioProbeResponse> {
+  if (isStaticDemo()) return Promise.resolve(demoProbeDrivers(mode));
   return fetchJson<AudioProbeResponse>(`/api/probe?mode=${mode}`);
 }
 
 export function aiHealth(): Promise<AiHealthPayload> {
+  if (isStaticDemo()) return Promise.resolve(demoAiHealth());
   return fetchJson<AiHealthPayload>("/api/ai-health");
 }
 
 export function rustLoopbackSelfTest(sampleRate: number): Promise<LoopbackCalibrationDto> {
+  if (isStaticDemo()) return Promise.resolve(demoLoopbackSelfTest(sampleRate));
   return fetchJson<LoopbackCalibrationDto>(`/api/calibrate?sr=${sampleRate}&delay=288`);
 }

@@ -17,6 +17,7 @@
     "src/lib/beatGrid.ts",
     "src/lib/wavEncode.ts",
     "src/lib/takeAssembly.ts",
-    "src/lib/rawAudio.ts"
+    "src/lib/rawAudio.ts",
+    "src/lib/dspStretch.ts"
   ]
 }

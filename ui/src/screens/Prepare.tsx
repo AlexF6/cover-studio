@@ -4,13 +4,15 @@ import type { GuitarTuningId } from "../lib/guitarTab.js";
 import { getTuningStringLabels } from "../lib/guitarTab.js";
 import { ClipLed, Icon, Meter, Segmented, Switch, TunerNeedle, TunerReadout } from "../components/common.js";
 import { ChordStyleControl } from "../components/ChordStyleControl.js";
-import { isTauri } from "../studio/api.js";
+import { isStaticDemo, isTauri } from "../studio/api.js";
+import { DEMO_TRACK_HASH } from "../studio/demoBackend.js";
 import {
   deepStageLabel,
   detectedKey,
   exportMidi,
   goToScreen,
   handleTrackUpload,
+  loadDemoTrack,
   recomputeGuitarTab,
   setPractice,
   startDeepAnalysis,
@@ -89,7 +91,12 @@ function SongCard() {
         </h2>
         {s.trackName && (
           <div className="row">
-            {s.trackHash && (
+            {isStaticDemo() && s.trackHash !== DEMO_TRACK_HASH && (
+              <button type="button" className="btn btn-sm" disabled={s.analyzing || s.recording} onClick={() => void loadDemoTrack()}>
+                Canción demo
+              </button>
+            )}
+            {s.trackHash && (!isStaticDemo() || s.trackHash === DEMO_TRACK_HASH) && (
               <button type="button" className="btn btn-sm" onClick={exportMidi} title="Notas detectadas como MIDI">
                 Exportar MIDI
               </button>
@@ -239,7 +246,9 @@ function SongCard() {
               ? "Pistas separadas con htdemucs 6 stems. «Sin guitarra» te deja el hueco para tocar tú."
               : s.deep.status === "running"
                 ? "Separando la guitarra de la mezcla…"
-                : "La separación de pistas se activa al terminar el análisis profundo."}
+                : isStaticDemo()
+                  ? "En la app de escritorio Windows, htdemucs 6 stems separa guitarra y base en GPU. En la demo web puedes usar acordes, capo, tablatura, velocidad/tono y grabación."
+                  : "La separación de pistas se activa al terminar el análisis profundo."}
           </span>
           <span style={{ fontWeight: 600, marginTop: 6 }}>Cómo sugerir los acordes</span>
           <ChordStyleControl />

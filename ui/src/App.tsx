@@ -1,10 +1,11 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { DiagnosticsModal, DriverPill, HelpModal, Icon, ToastView } from "./components/common.js";
 import { Play } from "./screens/Play.js";
 import { Prepare } from "./screens/Prepare.js";
 import { Studio } from "./screens/Studio.js";
-import { goToScreen, installShortcuts, loadAiStatus, loadProbe, stemsReady } from "./studio/actions.js";
-import { initBackend, isTauri } from "./studio/api.js";
+import { goToScreen, installShortcuts, loadAiStatus, loadDemoTrack, loadProbe, stemsReady } from "./studio/actions.js";
+import { initBackend, isStaticDemo, isTauri } from "./studio/api.js";
+import { DEMO_TRACK_HASH } from "./studio/demoBackend.js";
 import { engine, selectEngine } from "./studio/engine.js";
 import { startFrameLoop, useStudio } from "./studio/hooks.js";
 import { bpm, state, update, type Screen } from "./studio/state.js";
@@ -17,6 +18,7 @@ const SCREENS: Array<{ id: Screen; label: string; key: string }> = [
 
 export function App() {
   const s = useStudio();
+  const [showDemoBanner, setShowDemoBanner] = useState(isStaticDemo);
 
   useEffect(() => {
     let cancelled = false;
@@ -37,6 +39,7 @@ export function App() {
       if (cancelled) return;
       void loadProbe();
       void loadAiStatus();
+      if (isStaticDemo() && !state.songLoaded) void loadDemoTrack(true);
     })();
     return () => {
       cancelled = true;
@@ -72,6 +75,34 @@ export function App() {
           <Icon name="help" />
         </button>
       </header>
+
+      {showDemoBanner && (
+        <div className="demo-banner" role="note">
+          <span className="chip ok">Demo Web</span>
+          <span>
+            Canción <strong>expo.mp3</strong> precargada con análisis real de Rust (<span className="mono">core-audio</span>). Prueba acordes, capo, tablatura, velocidad/tono, afinador y grabación en vivo. La app de escritorio Windows añade ASIO / WASAPI RAW y separación IA en GPU.
+          </span>
+          <span className="spacer" />
+          {s.trackHash !== DEMO_TRACK_HASH && (
+            <button type="button" className="btn btn-sm" onClick={() => void loadDemoTrack()}>
+              Cargar expo.mp3
+            </button>
+          )}
+          {s.screen === "prepare" && (
+            <button type="button" className="btn btn-sm btn-primary" onClick={() => goToScreen("play")}>
+              Ir a Tocar
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost"
+            aria-label="Ocultar aviso de demo"
+            onClick={() => setShowDemoBanner(false)}
+          >
+            ×
+          </button>
+        </div>
+      )}
 
       {s.screen === "prepare" && <Prepare />}
       {s.screen === "play" && <Play />}

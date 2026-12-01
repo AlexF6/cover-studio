@@ -16,6 +16,7 @@ import { encodeWav, computePeaks } from "/tmp/covers-ui-core-dist/lib/wavEncode.
 import { beatsInRange, beatInBar, countInClicks, offsetForDownbeatAt } from "/tmp/covers-ui-core-dist/lib/beatGrid.js";
 import { assemblePasses } from "/tmp/covers-ui-core-dist/lib/takeAssembly.js";
 import { buildRawAudioConstraints, detectActiveInputEffects } from "/tmp/covers-ui-core-dist/lib/rawAudio.js";
+import { renderPracticeChannels, timeStretchWsola } from "/tmp/covers-ui-core-dist/lib/dspStretch.js";
 
 test("formatDriverBadge highlights 4SIO/ASIO4ALL when active without conflicts", () => {
   const probe = {
@@ -334,4 +335,18 @@ test("buildRawAudioConstraints disables all default input effects and supports o
     ),
     ["control automático de ganancia (AGC)"]
   );
+});
+
+test("renderPracticeChannels changes speed and transposes pitch independently", () => {
+  const sr = 22050;
+  const sig = new Float32Array(sr);
+  for (let i = 0; i < sr; i += 1) sig[i] = Math.sin((2 * Math.PI * 440 * i) / sr) * 0.5;
+
+  const halfSpeed = timeStretchWsola(sig, sr, 0.5);
+  assert.ok(Math.abs(halfSpeed.length - sr * 2) < 64, `expected ~${sr * 2}, got ${halfSpeed.length}`);
+
+  const [upTwo] = renderPracticeChannels([sig], sr, 2, 1.0);
+  assert.equal(upTwo.length, sr);
+  const est = detectPitchYin(upTwo.subarray(4096, 4096 + 2048), sr);
+  assert.ok(est && Math.abs(est.freqHz - 493.88) < 12, `expected ~494 Hz (B4), got ${est?.freqHz}`);
 });
