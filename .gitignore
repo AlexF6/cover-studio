@@ -12,3 +12,4 @@ vendor/asio_sdk/
 ai-worker/.venv/
 *.part
 src-tauri/gen/
+CoverStudioDev.exe
