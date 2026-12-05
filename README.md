@@ -1,6 +1,6 @@
 # Cover Studio
 
-Estudio para grabar covers de **guitarra** (con voz opcional) en **Windows**, con motor nativo **WASAPI / ASIO (ASIO4ALL `4SIO`)** y análisis acelerado en **AMD RX 6600** (DirectML, sin PyTorch). Especificación completa en [PLAN.md](./PLAN.md).
+Estudio para grabar covers de **guitarra** (con voz opcional) en **Windows**, con motor nativo **WASAPI / ASIO (ASIO4ALL `4SIO`)** y análisis acelerado en **AMD RX 6600** (DirectML, sin PyTorch).
 
 La app tiene tres modos:
 

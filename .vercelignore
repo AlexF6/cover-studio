@@ -8,6 +8,5 @@ vendor/
 .github/
 ui/node_modules/
 ui/dist/
-PLAN.md
 Cargo.toml
 Cargo.lock
